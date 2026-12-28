@@ -753,11 +753,11 @@ export function GalleryClient({
       />
 
       <main className="min-h-screen lg:pl-[268px]">
-        {/* Sticky header: Row 1 = Title + Search/Filters/Sign up, Row 2 = Draggable AI agent strip */}
+        {/* Sticky header: Row 1 = Title + Search/Filters/Sign up (64px matching Sidebar h-16), Row 2 = Draggable AI agent strip */}
         <div className="sticky top-[60px] z-30 border-b border-border bg-background/95 backdrop-blur-md lg:top-0">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:px-6 xl:gap-y-0 xl:pt-0 xl:pb-2.5">
             {/* Row 1 Left: Page heading & short subtitle */}
-            <header className="order-1 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <header className="order-1 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 xl:h-[63px] xl:flex-nowrap xl:items-center">
               <h1 className="text-[20px] font-semibold tracking-tight text-foreground sm:text-[22px]">
                 {category === "All" ? "All skills" : category}
               </h1>
@@ -766,14 +766,14 @@ export function GalleryClient({
               </p>
             </header>
 
-            {/* Full-bleed divider connecting left sidebar border to right viewport edge */}
+            {/* Full-bleed divider aligned at exact 64px (y=63px) to connect seamlessly with Sidebar h-16 border-b */}
             <div
               aria-hidden="true"
               className="order-3 -mx-4 h-px w-[calc(100%+2rem)] basis-[calc(100%+2rem)] bg-border sm:-mx-6 sm:w-[calc(100%+3rem)] sm:basis-[calc(100%+3rem)]"
             />
 
             {/* Row 2: Sort dropdown (outside overflow container so menu never clips) + draggable AI agent strip */}
-            <div className="order-4 flex w-full basis-full items-center gap-2 min-w-0">
+            <div className="order-4 flex w-full basis-full items-center gap-2 min-w-0 xl:pt-2.5">
               {category === "All" && (
                 <div className="relative shrink-0">
                   <button
@@ -910,7 +910,7 @@ export function GalleryClient({
             </div>
 
             {/* Row 1 Right: Search bar, Filters, and Sign up / Account menu */}
-            <div className="order-2 flex w-full shrink-0 items-center gap-2 xl:ml-auto xl:w-auto xl:gap-2.5">
+            <div className="order-2 flex w-full shrink-0 items-center gap-2 xl:ml-auto xl:h-[63px] xl:w-auto xl:gap-2.5">
               {(() => {
                 const suggestion =
                   searchFocused && query.length > 0

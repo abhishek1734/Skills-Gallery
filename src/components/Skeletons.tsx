@@ -70,30 +70,30 @@ export function GallerySkeleton() {
           </div>
         </div>
 
-        {/* Sticky 2-row header skeleton: Row 1 = Title + Search/Filters/Sign up, Row 2 = Agent strip */}
+        {/* Sticky 2-row header skeleton: Row 1 = Title + Search/Filters/Sign up (64px matching Sidebar h-16), Row 2 = Agent strip */}
         <div className="border-b border-border bg-background/95">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:px-6 xl:gap-y-0 xl:pt-0 xl:pb-2.5">
             {/* Row 1 Left: Title & subtitle */}
-            <div className="order-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <div className="order-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 xl:h-[63px] xl:flex-nowrap xl:items-center">
               <Skeleton className="h-7 w-28" />
               <Skeleton className="h-4 w-64 max-w-full" />
             </div>
 
             {/* Row 1 Right: Search, Filters & Sign up */}
-            <div className="order-2 flex w-full shrink-0 items-center gap-2 xl:ml-auto xl:w-auto xl:gap-2.5">
+            <div className="order-2 flex w-full shrink-0 items-center gap-2 xl:ml-auto xl:h-[63px] xl:w-auto xl:gap-2.5">
               <Skeleton className="h-10 flex-1 rounded-[10px] sm:h-9 xl:w-[252px] xl:flex-none" />
               <Skeleton className="h-10 w-10 rounded-[10px] sm:h-9 sm:w-20" />
               <Skeleton className="h-10 w-20 rounded-[10px] sm:h-9" />
             </div>
 
-            {/* Full-bleed divider connecting left sidebar border to right viewport edge */}
+            {/* Full-bleed divider aligned at exact 64px (y=63px) to connect seamlessly with Sidebar h-16 border-b */}
             <div
               aria-hidden="true"
               className="order-3 -mx-4 h-px w-[calc(100%+2rem)] basis-[calc(100%+2rem)] bg-border sm:-mx-6 sm:w-[calc(100%+3rem)] sm:basis-[calc(100%+3rem)]"
             />
 
             {/* Row 2: Full-width AI agent pills strip */}
-            <div className="order-4 flex w-full basis-full items-center gap-2 overflow-hidden">
+            <div className="order-4 flex w-full basis-full items-center gap-2 overflow-hidden xl:pt-2.5">
               {Array.from({ length: 8 }).map((_, i) => (
                 <Skeleton
                   key={i}
