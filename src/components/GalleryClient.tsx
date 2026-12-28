@@ -790,14 +790,8 @@ export function GalleryClient({
               </p>
             </header>
 
-            {/* Full-bleed divider aligned to Sidebar h-16 border-b (exact 4rem) */}
-            <div
-              aria-hidden="true"
-              className="order-3 -mx-4 h-px w-[calc(100%+2rem)] basis-[calc(100%+2rem)] bg-border sm:-mx-6 sm:w-[calc(100%+3rem)] sm:basis-[calc(100%+3rem)]"
-            />
-
             {/* Row 2: Sort dropdown (outside overflow container so menu never clips) + draggable AI agent strip */}
-            <div className="order-4 flex w-full basis-full items-center gap-2 min-w-0 xl:pt-2.5">
+            <div className="order-4 flex w-full basis-full items-center gap-2 min-w-0 xl:pb-1">
               {category === "All" && (
                 <div className="relative shrink-0">
                   <button
