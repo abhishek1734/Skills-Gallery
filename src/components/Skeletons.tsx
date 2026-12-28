@@ -86,8 +86,14 @@ export function GallerySkeleton() {
               <Skeleton className="h-10 w-20 rounded-[10px] sm:h-9" />
             </div>
 
+            {/* Full-bleed divider connecting left sidebar border to right viewport edge */}
+            <div
+              aria-hidden="true"
+              className="order-3 -mx-4 h-px w-[calc(100%+2rem)] basis-[calc(100%+2rem)] bg-border sm:-mx-6 sm:w-[calc(100%+3rem)] sm:basis-[calc(100%+3rem)]"
+            />
+
             {/* Row 2: Full-width AI agent pills strip */}
-            <div className="order-3 flex w-full basis-full items-center gap-2 overflow-hidden">
+            <div className="order-4 flex w-full basis-full items-center gap-2 overflow-hidden">
               {Array.from({ length: 8 }).map((_, i) => (
                 <Skeleton
                   key={i}
