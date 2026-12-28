@@ -37,7 +37,7 @@ const GROQ_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
 const GROQ_MODEL = "openai/gpt-oss-20b";
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+const GEMINI_FALLBACK_MODEL = "gemini-2.5-flash-lite";
 
 const OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
 const OPENROUTER_MODEL = "openrouter/free";
@@ -228,7 +228,8 @@ async function callOpenAiCompatible(
 
 async function callGemini(
   apiKey: string,
-  req: AiFallbackRequest
+  req: AiFallbackRequest,
+  model: string = GEMINI_MODEL
 ): Promise<{ text: string | null; status: number }> {
   const controller = new AbortController();
   const timer = setTimeout(
@@ -249,8 +250,10 @@ async function callGemini(
       parts: [{ text: m.content }],
     }));
 
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+
   try {
-    const res = await fetch(GEMINI_ENDPOINT, {
+    const res = await fetch(endpoint, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -276,7 +279,6 @@ async function callGemini(
     if (res.status === 429) {
       providerStates.gemini.lastStatus = 429;
       providerStates.gemini.lastError = "rate_limited";
-      markCooldown("gemini");
       return { text: null, status: 429 };
     }
 
@@ -284,8 +286,7 @@ async function callGemini(
       const errBody = await res.text().catch(() => "");
       providerStates.gemini.lastStatus = res.status;
       providerStates.gemini.lastError = errBody.slice(0, 120) || `http_${res.status}`;
-      console.error("[ai-fallback] gemini error:", res.status, errBody.slice(0, 240));
-      if (res.status >= 500) markCooldown("gemini", 5 * 60 * 1000);
+      console.error(`[ai-fallback] gemini (${model}) error:`, res.status, errBody.slice(0, 240));
       return { text: null, status: res.status };
     }
 
@@ -381,7 +382,8 @@ export function getGeminiStatus() {
 }
 
 /**
- * Calls Google Gemini (`gemini-3.5-flash-lite`) free tier exclusively.
+ * Calls Google Gemini free tier exclusively, trying `gemini-3.5-flash-lite`
+ * first and falling back to `gemini-2.5-flash-lite` on transient 503/429.
  * Used for translations so Groq and OpenRouter quotas remain untouched.
  */
 export async function callGeminiOnly(
@@ -392,9 +394,24 @@ export async function callGeminiOnly(
   if (!apiKey) return null;
 
   providerStates.gemini.calls += 1;
-  const result = await callGemini(apiKey, req);
-  if (result.text) {
-    return { text: result.text, provider: "gemini" };
+
+  const primary = await callGemini(apiKey, req, GEMINI_MODEL);
+  if (primary.text) {
+    return { text: primary.text, provider: "gemini" };
   }
+
+  // Only retry with secondary free Gemini model on transient capacity/rate errors
+  if (primary.status === 429 || primary.status >= 500) {
+    const fallback = await callGemini(apiKey, req, GEMINI_FALLBACK_MODEL);
+    if (fallback.text) {
+      return { text: fallback.text, provider: "gemini" };
+    }
+    if (fallback.status === 429) {
+      markCooldown("gemini", COOLDOWN_MS);
+    } else if (fallback.status >= 500) {
+      markCooldown("gemini", 15 * 1000);
+    }
+  }
+
   return null;
 }

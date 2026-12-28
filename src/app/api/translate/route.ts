@@ -12,7 +12,7 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 160;
 const MAX_SECTIONS = 16;
 const MAX_SECTION_CHARS = 3000;
-const MAX_BATCH_CHARS = 4500;
+const MAX_BATCH_CHARS = 9000;
 
 interface CacheEntry {
   sections: TranslatableSection[];
