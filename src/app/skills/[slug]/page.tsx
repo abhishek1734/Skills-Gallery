@@ -44,6 +44,10 @@ import { InstallGuide } from "@/components/InstallGuide";
 import { DetailCoverMedia } from "@/components/DetailCoverMedia";
 import { DetailSkeleton } from "@/components/Skeletons";
 import { InfoTooltip } from "@/components/InfoTooltip";
+import {
+  SkillTranslationProvider,
+  TranslatableSkillHeader,
+} from "@/components/SkillTranslationContext";
 
 interface SkillDetailPageProps {
   params: Promise<{ slug: string }>;
@@ -259,8 +263,14 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
           <span>Back to gallery</span>
         </Link>
 
-        {/* Exact 30px gap between center content and right details sidebar (matching left padding) */}
-        <article className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_314px] lg:gap-[30px] xl:grid-cols-[minmax(0,1fr)_330px]">
+        <SkillTranslationProvider
+          title={skill.title}
+          summary={summaryText}
+          whenToUse={whenToUse}
+          whenNotToUse={whenNotToUse}
+        >
+          {/* Exact 30px gap between center content and right details sidebar (matching left padding) */}
+          <article className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_314px] lg:gap-[30px] xl:grid-cols-[minmax(0,1fr)_330px]">
           {/* Center content LEFT */}
           <FadeIn className="order-2 space-y-8 lg:order-1">
             {/* Preview frame */}
@@ -377,12 +387,10 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
                   )}
                 </div>
 
-                <h1 className="mt-3 text-[24px] leading-tight font-semibold tracking-tight text-foreground sm:text-[26px]">
-                  {skill.title}
-                </h1>
-                <p className="mt-2 text-[14.5px] leading-relaxed text-muted">
-                  {summaryText}
-                </p>
+                <TranslatableSkillHeader
+                  title={skill.title}
+                  summary={summaryText}
+                />
               </div>
 
               {/* Primary: Copy Prompt (LEFT) | Secondary: Copy Command (RIGHT) */}
@@ -712,6 +720,7 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
             </FadeIn>
           </aside>
         </article>
+        </SkillTranslationProvider>
       </div>
     </PageShell>
   );

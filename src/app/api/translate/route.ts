@@ -1,22 +1,22 @@
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  callAiWithFallback,
-  getAiProvidersStatus,
-  getNextCooldownRemainingMs,
-  hasAnyAiProvider,
+  callGeminiOnly,
+  getGeminiCooldownRemainingMs,
+  getGeminiStatus,
+  isGeminiAvailable,
 } from "@/lib/ai-fallback";
 import { detectNonEnglish, type TranslatableSection } from "@/lib/translate";
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 160;
-const MAX_SECTIONS = 12;
+const MAX_SECTIONS = 16;
 const MAX_SECTION_CHARS = 3000;
-const MAX_BATCH_CHARS = 4000;
+const MAX_BATCH_CHARS = 4500;
 
 interface CacheEntry {
   sections: TranslatableSection[];
-  provider?: string;
+  provider: string;
   expiresAt: number;
 }
 
@@ -24,14 +24,14 @@ const translationCache = new Map<string, CacheEntry>();
 
 function makeCacheKey(sections: TranslatableSection[]): string {
   const hash = createHash("sha256");
-  hash.update(JSON.stringify(sections));
+  hash.update(`gemini:${JSON.stringify(sections)}`);
   return hash.digest("hex");
 }
 
 function setCachedTranslation(
   key: string,
   sections: TranslatableSection[],
-  provider?: string
+  provider: string
 ) {
   if (translationCache.size >= MAX_CACHE_ENTRIES) {
     const oldestKey = translationCache.keys().next().value;
@@ -138,10 +138,9 @@ async function translateBatch(batch: BatchItem[]): Promise<{
   provider?: string;
   results: Map<number, TranslatableSection>;
 }> {
-  const response = await callAiWithFallback({
-    temperature: 0.15,
+  const response = await callGeminiOnly({
     maxTokens: 4096,
-    timeoutMs: 12000,
+    timeoutMs: 14000,
     messages: [
       {
         role: "system",
@@ -195,10 +194,9 @@ export async function POST(request: NextRequest) {
             ? item.body.slice(0, MAX_SECTION_CHARS)
             : "",
       };
-    })
-    .filter((s) => s.heading.trim() || s.body.trim());
+    });
 
-  if (sanitized.length === 0) {
+  if (sanitized.every((s) => !s.heading.trim() && !s.body.trim())) {
     return NextResponse.json({ error: "Empty sections." }, { status: 400 });
   }
 
@@ -221,23 +219,27 @@ export async function POST(request: NextRequest) {
   });
 
   if (toTranslate.length === 0) {
-    return NextResponse.json({ sections: sanitized, cached: false });
+    return NextResponse.json({
+      sections: sanitized,
+      provider: "gemini",
+      cached: false,
+    });
   }
 
-  if (!hasAnyAiProvider()) {
-    const cooldownMs = getNextCooldownRemainingMs();
+  if (!isGeminiAvailable()) {
+    const cooldownMs = getGeminiCooldownRemainingMs();
     const retryAfterSeconds = Math.ceil(cooldownMs / 1000);
-    const providers = getAiProvidersStatus();
-    const anyConfigured = providers.some((p) => p.configured);
-    const message = !anyConfigured
-      ? "No AI keys configured yet. Showing original text."
+    const providers = getGeminiStatus();
+    const configured = providers[0]?.configured ?? false;
+    const message = !configured
+      ? "GEMINI_API_KEY is not configured. Showing original text."
       : retryAfterSeconds > 0
-        ? `Free AI rate limit reached — cooling down (${retryAfterSeconds}s left). Showing original text.`
-        : "Daily free AI limit reached across all providers. Resets at 00:00 UTC.";
+        ? `Gemini free tier is cooling down (${retryAfterSeconds}s left). Showing original text.`
+        : "Gemini daily free translation limit reached. Resets at 00:00 UTC.";
     return NextResponse.json(
       {
         error: message,
-        reason: !anyConfigured
+        reason: !configured
           ? "unconfigured"
           : retryAfterSeconds > 0
             ? "cooldown"
@@ -252,13 +254,11 @@ export async function POST(request: NextRequest) {
   const batches = buildBatches(toTranslate);
   const translatedSections = sanitized.map((s) => ({ ...s }));
   let anySucceeded = false;
-  let lastProvider: string | undefined;
 
   for (const batch of batches) {
     const res = await translateBatch(batch);
     if (res.ok) {
       anySucceeded = true;
-      lastProvider = res.provider ?? lastProvider;
       for (const [idx, translated] of res.results.entries()) {
         translatedSections[idx] = translated;
       }
@@ -266,26 +266,26 @@ export async function POST(request: NextRequest) {
   }
 
   if (!anySucceeded) {
-    const cooldownMs = getNextCooldownRemainingMs();
+    const cooldownMs = getGeminiCooldownRemainingMs();
     const retryAfterSeconds = Math.ceil(cooldownMs / 1000);
     return NextResponse.json(
       {
         error:
           retryAfterSeconds > 0
-            ? `Free AI rate limit reached — cooling down (${retryAfterSeconds}s left). Showing original text.`
-            : "All free AI providers failed to respond. Showing original text.",
+            ? `Gemini free tier is cooling down (${retryAfterSeconds}s left). Showing original text.`
+            : "Gemini could not translate right now. Showing original text.",
         reason: retryAfterSeconds > 0 ? "cooldown" : "provider_error",
         ...(retryAfterSeconds > 0 ? { retryAfterSeconds } : {}),
-        providers: getAiProvidersStatus(),
+        providers: getGeminiStatus(),
       },
       { status: retryAfterSeconds > 0 ? 429 : 502 }
     );
   }
 
-  setCachedTranslation(cacheKey, translatedSections, lastProvider);
+  setCachedTranslation(cacheKey, translatedSections, "gemini");
   return NextResponse.json({
     sections: translatedSections,
-    provider: lastProvider,
+    provider: "gemini",
     cached: false,
   });
 }

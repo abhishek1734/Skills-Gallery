@@ -18,6 +18,7 @@ import {
   hasNonEnglishSections,
   type TranslatableSection,
 } from "@/lib/translate";
+import { useSkillTranslation } from "@/components/SkillTranslationContext";
 
 interface InstallGuideProps {
   guide?: GitHubInstallGuide | null;
@@ -914,15 +915,24 @@ function renderSectionBody(body: string, readmeUrl: string): ReactNode[] {
 }
 
 export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
+  const translationCtx = useSkillTranslation();
   const hasSkill = Boolean(skillDoc && skillDoc.sections.length > 0);
   const hasReadme = Boolean(guide && guide.sections.length > 0);
   const [activeTab, setActiveTab] = useState<"skill" | "readme">(
     hasSkill ? "skill" : "readme"
   );
   // Default to Original on load (0 AI tokens until user explicitly clicks Translate)
-  const [languageView, setLanguageView] = useState<"translated" | "original">(
-    "original"
-  );
+  const [localLanguageView, setLocalLanguageView] = useState<
+    "translated" | "original"
+  >("original");
+  const languageView = translationCtx?.languageView ?? localLanguageView;
+  const setLanguageView = (next: "translated" | "original") => {
+    if (translationCtx) {
+      translationCtx.setLanguageView(next);
+    } else {
+      setLocalLanguageView(next);
+    }
+  };
   const [translatedByTab, setTranslatedByTab] = useState<
     Partial<Record<"skill" | "readme", TranslatableSection[]>>
   >({});
@@ -948,10 +958,20 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
     [showingSkill, skillDoc, guide]
   );
 
-  const isForeignLanguage = useMemo(
-    () => hasNonEnglishSections(originalSections),
-    [originalSections]
-  );
+  const isForeignLanguage = useMemo(() => {
+    if (hasNonEnglishSections(originalSections)) return true;
+    if (!translationCtx) return false;
+    return hasNonEnglishSections([
+      { heading: translationCtx.originalTitle, body: translationCtx.originalSummary },
+      {
+        heading: "when",
+        body: [
+          ...translationCtx.originalWhenToUse,
+          ...translationCtx.originalWhenNotToUse,
+        ].join("\n"),
+      },
+    ]);
+  }, [originalSections, translationCtx]);
 
   const translatedSections = translatedByTab[currentTabKey];
   const translateProvider = providerByTab[currentTabKey];
@@ -972,7 +992,7 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
     }
   })();
 
-  // Live 1s countdown when free AI providers are in cooldown
+  // Live 1s countdown when Gemini free tier is in cooldown
   useEffect(() => {
     if (!cooldownEndsAt) return;
 
@@ -1026,11 +1046,36 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
       return next;
     });
 
+    // Include whole-page metadata (sidebar title/summary + When to use bullets)
+    // in the exact same single Gemini call when not translated yet
+    const includeMeta = Boolean(translationCtx && !translationCtx.translatedMeta);
+    const metaStartIndex = originalSections.length;
+    const payloadSections: TranslatableSection[] = [...originalSections];
+
+    if (includeMeta && translationCtx) {
+      payloadSections.push({
+        heading: translationCtx.originalTitle,
+        body: translationCtx.originalSummary,
+      });
+      if (translationCtx.originalWhenToUse.length > 0) {
+        payloadSections.push({
+          heading: "When to use",
+          body: translationCtx.originalWhenToUse.join("\n"),
+        });
+      }
+      if (translationCtx.originalWhenNotToUse.length > 0) {
+        payloadSections.push({
+          heading: "When not to use",
+          body: translationCtx.originalWhenNotToUse.join("\n"),
+        });
+      }
+    }
+
     try {
       const res = await fetch("/api/translate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sections: originalSections }),
+        body: JSON.stringify({ sections: payloadSections }),
       });
       const data = (await res.json().catch(() => null)) as {
         sections?: TranslatableSection[];
@@ -1050,9 +1095,36 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
           ...prev,
           [tabKey]:
             data?.error ||
-            "All free AI providers failed to respond. Showing original text.",
+            "Gemini could not translate right now. Showing original text.",
         }));
         return;
+      }
+
+      const docTranslated = data.sections.slice(0, metaStartIndex);
+      if (includeMeta && translationCtx) {
+        const metaHeader = data.sections[metaStartIndex];
+        let cursor = metaStartIndex + 1;
+        const whenToUseLines =
+          translationCtx.originalWhenToUse.length > 0
+            ? (data.sections[cursor++]?.body || "")
+                .split("\n")
+                .map((l) => l.replace(/^[-•*]\s*/, "").trim())
+                .filter(Boolean)
+            : undefined;
+        const whenNotToUseLines =
+          translationCtx.originalWhenNotToUse.length > 0
+            ? (data.sections[cursor]?.body || "")
+                .split("\n")
+                .map((l) => l.replace(/^[-•*]\s*/, "").trim())
+                .filter(Boolean)
+            : undefined;
+
+        translationCtx.setTranslatedMeta({
+          title: metaHeader?.heading || translationCtx.originalTitle,
+          summary: metaHeader?.body || translationCtx.originalSummary,
+          whenToUse: whenToUseLines,
+          whenNotToUse: whenNotToUseLines,
+        });
       }
 
       setCooldownEndsAtByTab((prev) => {
@@ -1062,7 +1134,7 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
       });
       setTranslatedByTab((prev) => ({
         ...prev,
-        [tabKey]: data.sections,
+        [tabKey]: docTranslated,
       }));
       if (data.provider) {
         setProviderByTab((prev) => ({
@@ -1247,7 +1319,7 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
                       translateError &&
                       (cooldownEndsAt && cooldownSecondsLeft > 0 ? (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-0.5 text-[11.5px] font-medium text-muted ring-1 ring-border/70">
-                          <span>AI cooling down — try again in</span>
+                          <span>Gemini cooling down — try again in</span>
                           <span className="font-semibold tabular-nums text-foreground">
                             {cooldownSecondsLeft}s
                           </span>

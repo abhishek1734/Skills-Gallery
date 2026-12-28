@@ -352,3 +352,49 @@ export async function callAiWithFallback(
 
   return null;
 }
+
+export function isGeminiAvailable(): boolean {
+  return canUseProvider("gemini");
+}
+
+export function getGeminiCooldownRemainingMs(): number {
+  const st = providerStates.gemini;
+  return Math.max(0, st.cooldownUntil - Date.now());
+}
+
+export function getGeminiStatus() {
+  const today = getUtcDay();
+  const st = providerStates.gemini;
+  const remaining = Math.max(0, st.cooldownUntil - Date.now());
+  return [
+    {
+      provider: "gemini" as const,
+      configured: Boolean(getApiKey("gemini")),
+      usedToday: st.day === today ? st.calls : 0,
+      dailyLimit: st.dailyLimit,
+      coolingDown: remaining > 0,
+      cooldownRemainingMs: remaining,
+      lastStatus: st.lastStatus,
+      lastError: st.lastError,
+    },
+  ];
+}
+
+/**
+ * Calls Google Gemini (`gemini-3.5-flash-lite`) free tier exclusively.
+ * Used for translations so Groq and OpenRouter quotas remain untouched.
+ */
+export async function callGeminiOnly(
+  req: AiFallbackRequest
+): Promise<AiFallbackResponse | null> {
+  if (!canUseProvider("gemini")) return null;
+  const apiKey = getApiKey("gemini");
+  if (!apiKey) return null;
+
+  providerStates.gemini.calls += 1;
+  const result = await callGemini(apiKey, req);
+  if (result.text) {
+    return { text: result.text, provider: "gemini" };
+  }
+  return null;
+}
