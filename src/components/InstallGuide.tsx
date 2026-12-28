@@ -594,7 +594,7 @@ function renderSectionBody(body: string, readmeUrl: string): ReactNode[] {
         blocks.push(
           <p
             key={key++}
-            className="max-w-[68ch] text-[15px] font-medium text-foreground"
+            className="max-w-[66ch] text-[15px] font-medium text-foreground"
           >
             {renderInline(cleanSummary, readmeUrl)}
           </p>
@@ -697,7 +697,7 @@ function renderSectionBody(body: string, readmeUrl: string): ReactNode[] {
         blocks.push(
           <div
             key={key++}
-            className={`max-w-[68ch] space-y-1.5 rounded-[10px] border-l-2 px-4 py-3 ${style.wrapper}`}
+            className={`max-w-[66ch] space-y-1.5 rounded-[10px] border-l-2 px-4 py-3 ${style.wrapper}`}
           >
             <p
               className={`inline-flex items-center gap-1.5 text-[13px] font-semibold ${style.title}`}
@@ -717,7 +717,7 @@ function renderSectionBody(body: string, readmeUrl: string): ReactNode[] {
         blocks.push(
           <blockquote
             key={key++}
-            className="max-w-[68ch] space-y-2 rounded-r-[10px] border-l-2 border-primary/45 bg-surface/60 px-4 py-2.5 text-[15px] leading-relaxed text-foreground/85"
+            className="max-w-[66ch] space-y-2 rounded-r-[10px] border-l-2 border-primary/45 bg-surface/60 px-4 py-2.5 text-[15px] leading-[1.5] md:text-[16px] text-foreground/85"
           >
             {renderSectionBody(quoteBody, readmeUrl)}
           </blockquote>
@@ -841,7 +841,7 @@ function renderSectionBody(body: string, readmeUrl: string): ReactNode[] {
       blocks.push(
         <h4
           key={key++}
-          className="max-w-[68ch] pt-1.5 text-[14.5px] font-semibold text-foreground"
+          className="max-w-[66ch] pt-1.5 text-[14.5px] font-semibold text-foreground"
         >
           {renderInline(subHeadingMatch[1], readmeUrl)}
         </h4>
@@ -866,7 +866,7 @@ function renderSectionBody(body: string, readmeUrl: string): ReactNode[] {
       blocks.push(
         <ul
           key={key++}
-          className="max-w-[68ch] list-disc space-y-1.5 pl-5 text-[15px] leading-relaxed text-foreground/85 marker:text-primary/60"
+          className="max-w-[66ch] list-disc space-y-1.5 pl-5 text-[15px] leading-[1.5] md:text-[16px] text-foreground/85 marker:text-primary/60"
         >
           {items.map((item, idx) => (
             <li key={idx}>{renderInline(item, readmeUrl)}</li>
@@ -886,7 +886,7 @@ function renderSectionBody(body: string, readmeUrl: string): ReactNode[] {
       blocks.push(
         <ol
           key={key++}
-          className="max-w-[68ch] list-decimal space-y-2 pl-5 text-[15px] leading-relaxed text-foreground/85 marker:font-medium marker:text-primary/70"
+          className="max-w-[66ch] list-decimal space-y-2 pl-5 text-[15px] leading-[1.5] md:text-[16px] text-foreground/85 marker:font-medium marker:text-primary/70"
         >
           {items.map((item, idx) => (
             <li key={idx}>{renderInline(item, readmeUrl)}</li>
@@ -902,7 +902,7 @@ function renderSectionBody(body: string, readmeUrl: string): ReactNode[] {
       blocks.push(
         <p
           key={key++}
-          className="max-w-[68ch] text-[15px] leading-relaxed text-foreground/85"
+          className="max-w-[66ch] text-[15px] leading-[1.5] md:text-[16px] text-foreground/85"
         >
           {rendered}
         </p>

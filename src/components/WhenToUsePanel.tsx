@@ -48,11 +48,11 @@ export function WhenToUsePanel({
           <h3 className="text-[15.5px] font-semibold tracking-tight text-foreground">
             When to use this skill
           </h3>
-          <ul className="mt-3 space-y-2.5 max-w-[68ch]">
+          <ul className="mt-3 max-w-[66ch] space-y-2.5">
             {displayedWhenToUse.map((item, idx) => (
               <li
                 key={idx}
-                className="flex items-start gap-2.5 text-[15px] leading-relaxed text-foreground/85"
+                className="flex items-start gap-2.5 text-[15px] leading-[1.5] text-foreground/85 md:text-[16px]"
               >
                 <ArrowRight
                   size={15}
@@ -72,11 +72,11 @@ export function WhenToUsePanel({
           <h3 className="text-[15.5px] font-semibold tracking-tight text-foreground">
             When not to use
           </h3>
-          <ul className="mt-3 space-y-2.5 max-w-[68ch]">
+          <ul className="mt-3 max-w-[66ch] space-y-2.5">
             {displayedWhenNotToUse.map((item, idx) => (
               <li
                 key={idx}
-                className="flex items-start gap-2.5 text-[15px] leading-relaxed text-muted"
+                className="flex items-start gap-2.5 text-[15px] leading-[1.5] text-muted md:text-[16px]"
               >
                 <X
                   size={15}

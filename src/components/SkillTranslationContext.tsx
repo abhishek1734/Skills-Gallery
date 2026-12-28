@@ -70,17 +70,15 @@ export function useSkillTranslation() {
 }
 
 /**
- * Sidebar title & About text that automatically switch to English
+ * Sidebar title & summary that automatically switch to English
  * when the user translates the skill detail page.
  */
 export function TranslatableSkillHeader({
   title,
   summary,
-  aboutLabel,
 }: {
   title: string;
   summary: string;
-  aboutLabel?: string;
 }) {
   const ctx = useSkillTranslation();
   const showingTranslated =
@@ -100,18 +98,9 @@ export function TranslatableSkillHeader({
       <h1 className="mt-3 text-[24px] leading-tight font-semibold tracking-tight text-foreground sm:text-[26px]">
         {displayTitle}
       </h1>
-      {aboutLabel && displaySummary && (
-        <p className="mt-3 text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">
-          {aboutLabel}
-        </p>
-      )}
-      {displaySummary && (
-        <p
-          className={`${aboutLabel ? "mt-1" : "mt-2"} text-[14.5px] leading-relaxed text-muted`}
-        >
-          {displaySummary}
-        </p>
-      )}
+      <p className="mt-2 text-[14.5px] leading-relaxed text-muted">
+        {displaySummary}
+      </p>
     </>
   );
 }

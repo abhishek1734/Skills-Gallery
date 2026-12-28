@@ -260,14 +260,6 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
     dbDescription: skill.description,
   });
 
-  const normalizeCompare = (text: string) =>
-    text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-  const hasDistinctRepoAbout =
-    Boolean(repoAbout) &&
-    normalizeCompare(repoAbout!) !== normalizeCompare(quickSummary.text);
-  const sidebarAboutText = hasDistinctRepoAbout ? repoAbout! : summaryText;
-  const showSidebarAboutLabel = hasDistinctRepoAbout;
-
   const reportHref = githubRepoUrl
     ? `${githubRepoUrl}/issues`
     : `mailto:hello@skillsgallery.vercel.app?subject=${encodeURIComponent(
@@ -349,14 +341,14 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
             <div className="space-y-8 px-2 sm:px-4 lg:px-6">
               {/* Quick summary (3–4 lines max, plain-English AI summary with fallback) */}
               {quickSummary.text && (
-                <section aria-labelledby="quick-summary-heading" className="max-w-[68ch]">
+                <section aria-labelledby="quick-summary-heading" className="max-w-[66ch]">
                   <h2
                     id="quick-summary-heading"
-                    className="text-[11px] font-semibold tracking-[0.08em] text-muted uppercase"
+                    className="text-[15.5px] font-semibold tracking-tight text-foreground"
                   >
                     Quick summary
                   </h2>
-                  <p className="mt-2 line-clamp-4 text-[15px] leading-relaxed text-foreground/90">
+                  <p className="mt-2 line-clamp-4 text-[15px] leading-[1.5] text-foreground/90 md:text-[16px]">
                     {quickSummary.text}
                   </p>
                 </section>
@@ -431,8 +423,7 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
 
                 <TranslatableSkillHeader
                   title={skill.title}
-                  summary={sidebarAboutText}
-                  aboutLabel={showSidebarAboutLabel ? "About" : undefined}
+                  summary={summaryText}
                 />
               </div>
 
