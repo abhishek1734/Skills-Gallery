@@ -1,10 +1,11 @@
 "use client";
 
 import type { User } from "@supabase/supabase-js";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { Profile } from "@/types/database";
 import { AuthDialog } from "@/components/AuthDialog";
+import { useToast } from "@/components/ToastProvider";
 
 interface AuthContextValue {
   user: User | null;
@@ -32,6 +33,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [authOpen, setAuthOpen] = useState(false);
   const [nextPath, setNextPath] = useState("/");
+  const { showToast } = useToast();
+  const initializedRef = useRef(false);
+  const prevUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const supabase = createClient();
@@ -59,27 +63,47 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .then(async ({ data }) => {
         if (!active) return;
         const currentUser = data.user ?? null;
+        prevUserIdRef.current = currentUser?.id ?? null;
+        initializedRef.current = true;
         setUser(currentUser);
         await loadProfile(currentUser);
         if (active) setLoading(false);
       })
       .catch(() => {
+        initializedRef.current = true;
         if (active) setLoading(false);
       });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       const nextUser = session?.user ?? null;
+      const prevId = prevUserIdRef.current;
+      prevUserIdRef.current = nextUser?.id ?? null;
+
       setUser(nextUser);
       void loadProfile(nextUser);
+
+      if (!initializedRef.current) return;
+      if (event === "SIGNED_IN" && nextUser && nextUser.id !== prevId) {
+        const label =
+          (nextUser.user_metadata?.full_name as string | undefined) ||
+          (nextUser.user_metadata?.name as string | undefined) ||
+          nextUser.email ||
+          "your account";
+        showToast(`Signed in as ${label}.`, "success");
+      } else if (event === "USER_UPDATED" && nextUser) {
+        showToast("Account updated.", "success");
+      } else if (event === "PASSWORD_RECOVERY") {
+        showToast("Password recovery link verified.", "info");
+      }
     });
 
     return () => {
       active = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [showToast]);
 
   function openAuthDialog(customNext?: string) {
     if (customNext) {
@@ -115,9 +139,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   async function signOut() {
     const supabase = createClient();
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      showToast("Could not sign out. Please try again.", "error");
+      return;
+    }
+    prevUserIdRef.current = null;
     setUser(null);
     setProfile(null);
+    showToast("Signed out successfully.", "info");
   }
 
   return (

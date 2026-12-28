@@ -3,6 +3,7 @@
 import { Bookmark, Heart } from "lucide-react";
 import { useState } from "react";
 import { useInteractions } from "@/components/InteractionsProvider";
+import { useToast } from "@/components/ToastProvider";
 
 interface SaveSkillButtonProps {
   skillId: string;
@@ -16,6 +17,7 @@ export function SaveSkillButton({
   initialLikeCount,
 }: SaveSkillButtonProps) {
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
   const { isLiked, isSaved, getLikeCount, toggleLike, toggleSave } =
     useInteractions();
 
@@ -25,9 +27,16 @@ export function SaveSkillButton({
 
   async function handleLike() {
     setError(null);
+    const wasLiked = liked;
     const res = await toggleLike(skillId, displayLikes);
-    if (!res.ok && res.error) {
+    if (res.ok) {
+      showToast(
+        wasLiked ? `Removed like from "${title}".` : `Liked "${title}".`,
+        wasLiked ? "info" : "success"
+      );
+    } else if (res.error) {
       setError(res.error);
+      showToast(res.error, "error");
       window.setTimeout(() => setError(null), 2600);
     }
   }
@@ -35,8 +44,16 @@ export function SaveSkillButton({
   async function handleSave() {
     setError(null);
     const res = await toggleSave(skillId);
-    if (!res.ok && res.error) {
+    if (res.ok) {
+      showToast(
+        res.saved
+          ? `Saved "${title}" to Library.`
+          : `Removed "${title}" from Saved.`,
+        res.saved ? "success" : "info"
+      );
+    } else if (res.error) {
       setError(res.error);
+      showToast(res.error, "error");
       window.setTimeout(() => setError(null), 2600);
     }
   }

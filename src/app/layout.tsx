@@ -6,6 +6,7 @@ import { SettingsProvider } from "@/components/SettingsProvider";
 import { AuthProvider } from "@/components/AuthProvider";
 import { InteractionsProvider } from "@/components/InteractionsProvider";
 import { SoundEffectsProvider } from "@/components/SoundEffectsProvider";
+import { ToastProvider } from "@/components/ToastProvider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -59,9 +60,11 @@ export default function RootLayout({
         <MotionProvider>
           <SettingsProvider>
             <SoundEffectsProvider />
-            <AuthProvider>
-              <InteractionsProvider>{children}</InteractionsProvider>
-            </AuthProvider>
+            <ToastProvider>
+              <AuthProvider>
+                <InteractionsProvider>{children}</InteractionsProvider>
+              </AuthProvider>
+            </ToastProvider>
           </SettingsProvider>
         </MotionProvider>
       </body>

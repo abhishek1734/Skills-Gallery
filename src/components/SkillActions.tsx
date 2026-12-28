@@ -2,6 +2,7 @@
 
 import { Check, Sparkles, Terminal } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { useToast } from "@/components/ToastProvider";
 
 interface SkillActionsProps {
   title: string;
@@ -45,6 +46,7 @@ export function SkillActions({ title, prompt, command }: SkillActionsProps) {
     "prompt" | "command" | null
   >(null);
   const [error, setError] = useState<string | null>(null);
+  const { showToast } = useToast();
   const hoverTimerRef = useRef<number | null>(null);
   const promptTooltipId = useId();
   const commandTooltipId = useId();
@@ -76,9 +78,17 @@ export function SkillActions({ title, prompt, command }: SkillActionsProps) {
     const ok = await copyToClipboard(text);
     if (ok) {
       setCopiedTarget(target);
+      showToast(
+        target === "prompt"
+          ? `Copied install prompt for "${title}".`
+          : `Copied install command for "${title}".`,
+        "success"
+      );
       window.setTimeout(() => setCopiedTarget(null), 1800);
     } else {
-      setError("Copy failed. Please copy from the Installation section.");
+      const msg = "Copy failed. Please copy from the Installation section.";
+      setError(msg);
+      showToast(msg, "error");
     }
   }
 
