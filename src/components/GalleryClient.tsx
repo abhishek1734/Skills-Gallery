@@ -34,7 +34,9 @@ import { AgentIcon } from "@/components/AgentIcon";
 import {
   agentToSlug,
   COMPATIBILITY_LABELS,
+  findRolePreset,
   parseAgentParam,
+  ROLE_PRESETS,
   SUPPORTED_AGENTS,
   type CompatibilityStatus,
   type SupportedAgent,
@@ -175,6 +177,7 @@ export function GalleryClient({
   const selectedAgents = parseAgentParam(
     searchParams.get("agent") ?? searchParams.get("agents")
   );
+  const activeRole = findRolePreset(searchParams.get("role"));
   const compatFilter = parseCompatFilter(searchParams.get("compat"));
   const licenseFilter = parseLicenseFilter(searchParams.get("license"));
   const auditFilter = parseAuditFilter(searchParams.get("audit"));
@@ -699,8 +702,29 @@ export function GalleryClient({
     return false;
   });
 
+  const roleFiltered = activeRole
+    ? baseFiltered.filter((skill) => {
+        const hay = `${skill.slug} ${skill.title} ${skill.summary ?? ""} ${skill.description ?? ""} ${(skill.tags ?? []).join(" ")}`.toLowerCase();
+        const matchesStarter = activeRole.starterSkills.some((k) =>
+          hay.includes(k.toLowerCase())
+        );
+        if (matchesStarter) return true;
+        const toolsLower = (skill.compatible_tools ?? []).map((t) =>
+          t.toLowerCase()
+        );
+        return activeRole.hosts.some((host) => {
+          const entry = skill.agent_compatibility?.[host];
+          if (entry && (entry.status === "confirmed" || entry.status === "likely")) {
+            return true;
+          }
+          return toolsLower.includes(host.toLowerCase());
+        });
+      })
+    : baseFiltered;
+
   const activeFilterCount =
     selectedAgents.length +
+    (activeRole ? 1 : 0) +
     (compatFilter !== "all" ? 1 : 0) +
     (licenseFilter !== "all" ? 1 : 0) +
     (auditFilter !== "all" ? 1 : 0) +
@@ -710,22 +734,22 @@ export function GalleryClient({
 
   const filteredSkills = (() => {
     if (sort === "installs") {
-      return [...baseFiltered].sort(
+      return [...roleFiltered].sort(
         (a, b) => (b.installs ?? 0) - (a.installs ?? 0)
       );
     }
     if (sort === "stars") {
-      return [...baseFiltered].sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0));
+      return [...roleFiltered].sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0));
     }
     if (sort === "newest") {
-      return [...baseFiltered].sort(
+      return [...roleFiltered].sort(
         (a, b) =>
           Date.parse(b.created_at) - Date.parse(a.created_at)
       );
     }
     if (sort === "trending") {
       // Recent popular skills weighted by recency + installs/stars/likes
-      return [...baseFiltered].sort((a, b) => {
+      return [...roleFiltered].sort((a, b) => {
         const aTs = Date.parse(a.repo_updated_at || a.created_at) || 0;
         const bTs = Date.parse(b.repo_updated_at || b.created_at) || 0;
         const aPop = (a.installs ?? 0) + (a.stars ?? 0) * 0.1 + a.like_count * 10;
@@ -736,7 +760,7 @@ export function GalleryClient({
       });
     }
     // Default: "popular" — real installs + GitHub stars + likes
-    return [...baseFiltered].sort((a, b) => {
+    return [...roleFiltered].sort((a, b) => {
       const aScore = (a.installs ?? 0) + (a.stars ?? 0) * 0.1 + a.like_count * 10;
       const bScore = (b.installs ?? 0) + (b.stars ?? 0) * 0.1 + b.like_count * 10;
       return bScore - aScore;
@@ -1241,10 +1265,36 @@ export function GalleryClient({
                   onChange={(e) => handleSelectSort(e.target.value as FeedSort)}
                   className="rounded-[8px] border border-border bg-background px-2.5 py-1 text-foreground"
                 >
+                  <option value="popular">Popular</option>
+                  <option value="trending">Trending</option>
                   <option value="newest">Newest</option>
                   <option value="installs">Most installs</option>
                   <option value="stars">Most stars</option>
-                  <option value="trending">Trending</option>
+                </select>
+              </label>
+
+              <label className="inline-flex items-center gap-1.5 text-muted">
+                <span>Role</span>
+                <select
+                  aria-label="Filter by role"
+                  value={activeRole?.id ?? "all"}
+                  onChange={(e) => {
+                    const next = new URLSearchParams(searchParams.toString());
+                    if (e.target.value === "all") next.delete("role");
+                    else next.set("role", e.target.value);
+                    const qs = next.toString();
+                    router.replace(qs ? `${pathname}?${qs}` : pathname, {
+                      scroll: false,
+                    });
+                  }}
+                  className="rounded-[8px] border border-border bg-background px-2.5 py-1 text-foreground"
+                >
+                  <option value="all">All roles</option>
+                  {ROLE_PRESETS.map((role) => (
+                    <option key={role.id} value={role.id}>
+                      {role.label}
+                    </option>
+                  ))}
                 </select>
               </label>
 

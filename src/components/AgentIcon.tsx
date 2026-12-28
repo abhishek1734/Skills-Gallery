@@ -108,6 +108,37 @@ export function AgentIcon({
         </svg>
       );
 
+    case "Antigravity":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          role="img"
+          aria-hidden="true"
+          className={className}
+        >
+          <defs>
+            <linearGradient
+              id="antigravity-mark"
+              x1="4"
+              y1="20"
+              x2="20"
+              y2="4"
+              gradientUnits="userSpaceOnUse"
+            >
+              <stop offset="0%" stopColor="#3B46F2" />
+              <stop offset="100%" stopColor="#06B6D4" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M12 3 4.5 19.5c-.3.7.4 1.3 1.1.9l6.4-3.7 6.4 3.7c.7.4 1.4-.2 1.1-.9L12 3Z"
+            fill="url(#antigravity-mark)"
+          />
+        </svg>
+      );
+
     case "OpenCode":
       return (
         <svg

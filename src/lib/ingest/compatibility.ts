@@ -85,6 +85,11 @@ const AGENT_PATTERNS: Record<
     configFiles: ["GEMINI.md", ".gemini/"],
     exclusiveSyntax: [/\bGEMINI\.md\b/i, /\.gemini\//i],
   },
+  Antigravity: {
+    mention: /\bantigravity\b|\.agents\/skills/i,
+    configFiles: [".agents/skills/"],
+    exclusiveSyntax: [/\bantigravity\b/i],
+  },
   OpenCode: {
     mention: /\bopencode\b|\.opencode\//i,
     configFiles: [".opencode/", "opencode.json"],

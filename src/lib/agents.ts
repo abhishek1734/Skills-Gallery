@@ -4,6 +4,7 @@ export const SUPPORTED_AGENTS = [
   "GitHub Copilot",
   "Cursor",
   "Gemini CLI",
+  "Antigravity",
   "OpenCode",
   "Windsurf",
   "Cline",
@@ -37,6 +38,7 @@ export const AGENT_SHORT_LABELS: Record<SupportedAgent, string> = {
   "GitHub Copilot": "Copilot",
   Cursor: "Cursor",
   "Gemini CLI": "Gemini",
+  Antigravity: "Antigravity",
   OpenCode: "OpenCode",
   Windsurf: "Windsurf",
   Cline: "Cline",
@@ -60,6 +62,7 @@ export const AGENT_TO_SLUG: Record<SupportedAgent, string> = {
   "GitHub Copilot": "github-copilot",
   Cursor: "cursor",
   "Gemini CLI": "gemini-cli",
+  Antigravity: "antigravity",
   OpenCode: "opencode",
   Windsurf: "windsurf",
   Cline: "cline",
@@ -99,4 +102,43 @@ export function parseAgentParam(value: string | null): SupportedAgent[] {
     }
   }
   return resolved;
+}
+
+export interface RolePreset {
+  id: string;
+  label: string;
+  hosts: SupportedAgent[];
+  starterSkills: string[];
+}
+
+export const ROLE_PRESETS: readonly RolePreset[] = [
+  {
+    id: "designers",
+    label: "UI/UX & Motion Designers",
+    hosts: ["Claude Code", "Cursor", "Antigravity"],
+    starterSkills: ["impeccable", "ui-ux-pro-max", "animate", "shadcn"],
+  },
+  {
+    id: "developers",
+    label: "Developers",
+    hosts: ["Claude Code", "Codex", "Cursor", "Gemini CLI"],
+    starterSkills: ["grill-me", "vercel-react-best-practices", "graphify", "tdd"],
+  },
+  {
+    id: "writers",
+    label: "Content & Copywriters",
+    hosts: ["Claude Code", "Cursor"],
+    starterSkills: ["marketing-skills", "social-content", "humanizer", "doc-coauthoring"],
+  },
+  {
+    id: "creators",
+    label: "Video & Media Creators",
+    hosts: ["Claude Code", "Codex"],
+    starterSkills: ["remotion-best-practices", "ffmpeg", "imagegen", "generate-lut"],
+  },
+] as const;
+
+export function findRolePreset(id: string | null): RolePreset | null {
+  if (!id) return null;
+  return ROLE_PRESETS.find((r) => r.id === id) ?? null;
 }
