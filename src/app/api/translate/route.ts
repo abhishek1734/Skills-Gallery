@@ -1,20 +1,19 @@
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  callAiWithFallback,
-  getAiProvidersStatus,
-  getNextCooldownRemainingMs,
-  hasAnyAiProvider,
-} from "@/lib/ai-fallback";
-import { detectNonEnglish, type TranslatableSection } from "@/lib/translate";
+  detectNonEnglish,
+  detectSourceLanguage,
+  type TranslatableSection,
+} from "@/lib/translate";
 
+const MYMEMORY_ENDPOINT = "https://api.mymemory.translated.net/get";
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 160;
 const MAX_SECTIONS = 16;
-const MAX_SECTION_CHARS = 3000;
-// Fit a whole SKILL.md into 1 single fast API call (fewer tokens & faster than multi-batch)
-const MAX_BATCH_CHARS = 12000;
-const TRANSLATE_TIMEOUT_MS = 5000;
+const MAX_SECTION_CHARS = 2400;
+// MyMemory free GET API caps `q` at ~500 bytes (keep UTF-8 safe margin)
+const MAX_CHUNK_CHARS = 380;
+const CONCURRENCY = 4;
 
 interface CacheEntry {
   sections: TranslatableSection[];
@@ -26,7 +25,7 @@ const translationCache = new Map<string, CacheEntry>();
 
 function makeCacheKey(sections: TranslatableSection[]): string {
   const hash = createHash("sha256");
-  hash.update(JSON.stringify(sections));
+  hash.update(`mymemory:${JSON.stringify(sections)}`);
   return hash.digest("hex");
 }
 
@@ -56,121 +55,177 @@ function getCachedTranslation(key: string): CacheEntry | null {
   return entry;
 }
 
-interface BatchItem {
-  index: number;
-  section: TranslatableSection;
+/**
+ * Masks fenced code blocks, inline code, and URLs with compact numeric tokens
+ * so machine translation never mangles commands, paths, or links.
+ */
+function maskProtected(text: string): { masked: string; tokens: string[] } {
+  const tokens: string[] = [];
+  const stash = (match: string) => {
+    const id = tokens.length;
+    tokens.push(match);
+    return `[[#${id}#]]`;
+  };
+
+  let masked = text.replace(/```[\s\S]*?```/g, stash);
+  masked = masked.replace(/`[^`\n]+`/g, stash);
+  masked = masked.replace(/https?:\/\/[^\s)>\]"']+/g, stash);
+  return { masked, tokens };
 }
 
-function buildBatches(items: BatchItem[]): BatchItem[][] {
-  const batches: BatchItem[][] = [];
-  let current: BatchItem[] = [];
-  let currentChars = 0;
-
-  for (const item of items) {
-    const len = item.section.heading.length + item.section.body.length;
-    if (current.length > 0 && currentChars + len > MAX_BATCH_CHARS) {
-      batches.push(current);
-      current = [];
-      currentChars = 0;
-    }
-    current.push(item);
-    currentChars += len;
-    if (len >= MAX_BATCH_CHARS) {
-      batches.push(current);
-      current = [];
-      currentChars = 0;
-    }
-  }
-  if (current.length > 0) batches.push(current);
-  return batches;
+function unmaskProtected(text: string, tokens: string[]): string {
+  return text.replace(/\[\[\s*#\s*(\d+)\s*#\s*\]\]/g, (orig, rawIdx) => {
+    const idx = Number.parseInt(rawIdx, 10);
+    return Number.isFinite(idx) && tokens[idx] !== undefined
+      ? tokens[idx]
+      : orig;
+  });
 }
 
-function serializeBatch(batch: BatchItem[]): string {
-  return batch
-    .map(
-      (item, i) =>
-        `[[[H${i}]]]\n${item.section.heading}\n[[[B${i}]]]\n${item.section.body}`
-    )
-    .join("\n\n");
-}
+/** Splits text into chunks <= MAX_CHUNK_CHARS on newline / sentence boundaries. */
+function splitIntoChunks(text: string): string[] {
+  if (text.length <= MAX_CHUNK_CHARS) return [text];
 
-function parseBatchOutput(
-  output: string,
-  batch: BatchItem[]
-): Map<number, TranslatableSection> {
-  const results = new Map<number, TranslatableSection>();
+  const chunks: string[] = [];
+  const lines = text.split("\n");
+  let current = "";
 
-  for (let i = 0; i < batch.length; i++) {
-    const hMarker = `[[[H${i}]]]`;
-    const bMarker = `[[[B${i}]]]`;
-    const nextHMarker = `[[[H${i + 1}]]]`;
-
-    const hStart = output.indexOf(hMarker);
-    const bStart = output.indexOf(bMarker);
-    if (hStart === -1 || bStart === -1 || bStart < hStart) {
-      if (batch.length === 1 && output.trim()) {
-        results.set(batch[0].index, {
-          heading: batch[0].section.heading,
-          body: output.trim(),
-        });
-      }
+  for (const line of lines) {
+    const candidate = current ? `${current}\n${line}` : line;
+    if (candidate.length <= MAX_CHUNK_CHARS) {
+      current = candidate;
       continue;
     }
 
-    const heading = output.slice(hStart + hMarker.length, bStart).trim();
-    const bEnd =
-      i + 1 < batch.length ? output.indexOf(nextHMarker, bStart) : -1;
-    const body = (
-      bEnd === -1
-        ? output.slice(bStart + bMarker.length)
-        : output.slice(bStart + bMarker.length, bEnd)
-    ).trim();
+    if (current) {
+      chunks.push(current);
+      current = "";
+    }
 
-    results.set(batch[i].index, {
-      heading: heading || batch[i].section.heading,
-      body: body || batch[i].section.body,
-    });
+    if (line.length <= MAX_CHUNK_CHARS) {
+      current = line;
+    } else {
+      // Split very long single lines cleanly on punctuation or hard limit
+      let rest = line;
+      while (rest.length > MAX_CHUNK_CHARS) {
+        let cut = rest.slice(0, MAX_CHUNK_CHARS);
+        const lastBreak = Math.max(
+          cut.lastIndexOf("。"),
+          cut.lastIndexOf("！"),
+          cut.lastIndexOf("？"),
+          cut.lastIndexOf("."),
+          cut.lastIndexOf("；"),
+          cut.lastIndexOf(" ")
+        );
+        if (lastBreak > MAX_CHUNK_CHARS * 0.45) {
+          cut = rest.slice(0, lastBreak + 1);
+        }
+        chunks.push(cut);
+        rest = rest.slice(cut.length);
+      }
+      current = rest;
+    }
   }
 
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+async function translateChunkMyMemory(
+  chunk: string,
+  sourceLang: string
+): Promise<string | null> {
+  const trimmed = chunk.trim();
+  if (!trimmed || !detectNonEnglish(trimmed)) return chunk;
+
+  const params = new URLSearchParams({
+    q: chunk,
+    langpair: `${sourceLang}|en`,
+  });
+  const contactEmail = process.env.MYMEMORY_EMAIL?.trim();
+  if (contactEmail) {
+    params.set("de", contactEmail);
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+
+  try {
+    const res = await fetch(`${MYMEMORY_ENDPOINT}?${params.toString()}`, {
+      method: "GET",
+      headers: { "User-Agent": "SkillsGallery/1.0" },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+
+    if (!res.ok) return null;
+
+    const data = (await res.json()) as {
+      responseStatus?: number;
+      responseData?: { translatedText?: string };
+    };
+
+    const translated = data.responseData?.translatedText;
+    if (!translated || data.responseStatus === 429) return null;
+    if (/MYMEMORY WARNING/i.test(translated)) return null;
+
+    return translated;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function mapWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function runWorker() {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      results[idx] = await worker(items[idx]);
+    }
+  }
+
+  const workers = Array.from(
+    { length: Math.min(limit, items.length) },
+    () => runWorker()
+  );
+  await Promise.all(workers);
   return results;
 }
 
-async function translateBatch(batch: BatchItem[]): Promise<{
-  ok: boolean;
-  provider?: string;
-  results: Map<number, TranslatableSection>;
-}> {
-  // Ordered by speed: Groq (fastest LPU) -> Gemini (Flash-Lite) -> OpenRouter (free)
-  // Single attempt per provider (no parallel racing) so usage stays minimal
-  const response = await callAiWithFallback({
-    temperature: 0.1,
-    maxTokens: 4096,
-    timeoutMs: TRANSLATE_TIMEOUT_MS,
-    messages: [
-      {
-        role: "system",
-        content:
-          "Translate all non-English text into concise, natural English.\n" +
-          "Keep every marker like [[[H0]]] and [[[B0]]] EXACTLY as given, in order.\n" +
-          "Preserve Markdown formatting, URLs, file paths, repo names, CLI commands, flags, and code.\n" +
-          "Output ONLY the translated text with its markers.",
-      },
-      {
-        role: "user",
-        content: serializeBatch(batch),
-      },
-    ],
-  });
-
-  if (!response?.text) {
-    return { ok: false, results: new Map() };
+async function translateMarkdownField(
+  text: string,
+  sourceLang: string
+): Promise<{ text: string; translatedAny: boolean }> {
+  if (!text || !detectNonEnglish(text)) {
+    return { text, translatedAny: false };
   }
 
-  const parsed = parseBatchOutput(response.text, batch);
+  const { masked, tokens } = maskProtected(text);
+  const chunks = splitIntoChunks(masked);
+
+  const translatedChunks = await mapWithConcurrency(
+    chunks,
+    CONCURRENCY,
+    async (chunk) => {
+      if (!detectNonEnglish(chunk)) return { out: chunk, ok: false };
+      const out = await translateChunkMyMemory(chunk, sourceLang);
+      return { out: out ?? chunk, ok: out !== null };
+    }
+  );
+
+  const translatedAny = translatedChunks.some((c) => c.ok);
+  const joined = translatedChunks.map((c) => c.out).join("\n");
   return {
-    ok: parsed.size > 0,
-    provider: response.provider,
-    results: parsed,
+    text: unmaskProtected(joined, tokens),
+    translatedAny,
   };
 }
 
@@ -214,84 +269,55 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  // Only translate sections that actually contain non-English script
-  const toTranslate: BatchItem[] = [];
-  sanitized.forEach((section, index) => {
-    if (detectNonEnglish(`${section.heading}\n${section.body}`)) {
-      toTranslate.push({ index, section });
-    }
-  });
+  const combinedSample = sanitized
+    .map((s) => `${s.heading}\n${s.body}`)
+    .join("\n")
+    .slice(0, 5000);
 
-  if (toTranslate.length === 0) {
+  if (!detectNonEnglish(combinedSample)) {
     return NextResponse.json({
       sections: sanitized,
-      provider: "groq",
+      provider: "mymemory",
       cached: false,
     });
   }
 
-  if (!hasAnyAiProvider()) {
-    const cooldownMs = getNextCooldownRemainingMs();
-    const retryAfterSeconds = Math.ceil(cooldownMs / 1000);
-    const providers = getAiProvidersStatus();
-    const anyConfigured = providers.some((p) => p.configured);
-    const message = !anyConfigured
-      ? "No AI keys configured yet. Showing original text."
-      : retryAfterSeconds > 0
-        ? `Free AI providers are cooling down (${retryAfterSeconds}s left). Showing original text.`
-        : "Daily free AI limit reached across all providers. Resets at 00:00 UTC.";
-    return NextResponse.json(
-      {
-        error: message,
-        reason: !anyConfigured
-          ? "unconfigured"
-          : retryAfterSeconds > 0
-            ? "cooldown"
-            : "daily_limit",
-        ...(retryAfterSeconds > 0 ? { retryAfterSeconds } : {}),
-        providers,
-      },
-      { status: retryAfterSeconds > 0 ? 429 : 503 }
-    );
-  }
+  const sourceLang = detectSourceLanguage(combinedSample);
+  let anyTranslated = false;
 
-  const batches = buildBatches(toTranslate);
-  const translatedSections = sanitized.map((s) => ({ ...s }));
-  let anySucceeded = false;
-  let lastProvider: string | undefined;
-
-  for (const batch of batches) {
-    const res = await translateBatch(batch);
-    if (res.ok) {
-      anySucceeded = true;
-      lastProvider = res.provider ?? lastProvider;
-      for (const [idx, translated] of res.results.entries()) {
-        translatedSections[idx] = translated;
+  const translatedSections = await mapWithConcurrency(
+    sanitized,
+    CONCURRENCY,
+    async (section) => {
+      const [headingRes, bodyRes] = await Promise.all([
+        translateMarkdownField(section.heading, sourceLang),
+        translateMarkdownField(section.body, sourceLang),
+      ]);
+      if (headingRes.translatedAny || bodyRes.translatedAny) {
+        anyTranslated = true;
       }
+      return {
+        heading: headingRes.text,
+        body: bodyRes.text,
+      };
     }
-  }
+  );
 
-  if (!anySucceeded) {
-    const cooldownMs = getNextCooldownRemainingMs();
-    const retryAfterSeconds = Math.ceil(cooldownMs / 1000);
+  if (!anyTranslated) {
     return NextResponse.json(
       {
         error:
-          retryAfterSeconds > 0
-            ? `Free AI providers are cooling down (${retryAfterSeconds}s left). Showing original text.`
-            : "Could not translate right now. Showing original text.",
-        reason: retryAfterSeconds > 0 ? "cooldown" : "provider_error",
-        ...(retryAfterSeconds > 0 ? { retryAfterSeconds } : {}),
-        providers: getAiProvidersStatus(),
+          "Free translation limit reached for today. Showing original text.",
+        reason: "daily_limit",
       },
-      { status: retryAfterSeconds > 0 ? 429 : 502 }
+      { status: 429 }
     );
   }
 
-  setCachedTranslation(cacheKey, translatedSections, lastProvider ?? "groq");
+  setCachedTranslation(cacheKey, translatedSections, "mymemory");
   return NextResponse.json({
     sections: translatedSections,
-    provider: lastProvider ?? "groq",
+    provider: "mymemory",
     cached: false,
   });
 }

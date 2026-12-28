@@ -981,6 +981,8 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
 
   const providerLabel = (() => {
     switch (translateProvider) {
+      case "mymemory":
+        return "MyMemory · Free";
       case "groq":
         return "Groq · GPT-OSS 20B";
       case "gemini":
@@ -1263,7 +1265,7 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
                           }
                           aria-hidden="true"
                         />
-                        <span>AI Translated</span>
+                        <span>Translated</span>
                       </button>
                       <button
                         type="button"
