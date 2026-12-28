@@ -485,7 +485,7 @@ function renderSectionBody(body: string, readmeUrl: string): ReactNode[] {
         blocks.push(
           <div
             key={key++}
-            className="w-full max-w-[74ch] overflow-x-auto rounded-[10px] border border-border bg-background"
+            className="w-full max-w-full overflow-x-auto rounded-[10px] border border-border bg-background"
           >
             <table className="w-full border-collapse text-left text-[14.5px]">
               <tbody className="divide-y divide-border/70">
@@ -574,7 +574,7 @@ function renderSectionBody(body: string, readmeUrl: string): ReactNode[] {
         blocks.push(
           <details
             key={key++}
-            className="group w-full max-w-[74ch] overflow-hidden rounded-[10px] border border-border bg-background"
+            className="group w-full max-w-full overflow-hidden rounded-[10px] border border-border bg-background"
           >
             <summary className="flex cursor-pointer list-none items-center gap-2 px-3.5 py-2.5 text-[15px] font-medium text-foreground transition-colors hover:bg-surface/60 [&::-webkit-details-marker]:hidden">
               <ChevronRight
@@ -649,7 +649,7 @@ function renderSectionBody(body: string, readmeUrl: string): ReactNode[] {
         blocks.push(
           <div
             key={key++}
-            className="group relative w-full max-w-[74ch] overflow-hidden rounded-[8px] bg-surface"
+            className="group relative w-full max-w-full overflow-hidden rounded-[8px] bg-surface"
           >
             <div className="absolute top-2 right-2 z-10">
               <CopyIconButton text={codeText} />
@@ -778,7 +778,7 @@ function renderSectionBody(body: string, readmeUrl: string): ReactNode[] {
       blocks.push(
         <div
           key={key++}
-          className="w-full max-w-[74ch] overflow-x-auto rounded-[10px] border border-border bg-background"
+          className="w-full max-w-full overflow-x-auto rounded-[10px] border border-border bg-background"
         >
           <table className="w-full border-collapse text-left text-[14.5px]">
             <thead>
