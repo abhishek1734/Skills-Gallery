@@ -328,8 +328,8 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
                 />
               )}
 
-              {/* Like icon + Save button overlaid at cover's top-right */}
-              <div className="absolute top-3 right-3 z-20">
+              {/* Like icon + Save button overlaid at cover's bottom-right */}
+              <div className="absolute right-3 bottom-3 z-20">
                 <SaveSkillButton
                   skillId={skill.id}
                   title={skill.title}
