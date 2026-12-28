@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Bookmark,
+  ChevronDown,
   Clock,
   FilePlus2,
   Flame,
@@ -10,6 +11,7 @@ import {
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -53,7 +55,7 @@ interface GalleryClientProps {
   loadError: string | null;
 }
 
-type FeedSort = "newest" | "installs" | "stars" | "trending";
+type FeedSort = "popular" | "trending" | "newest" | "installs" | "stars";
 type TrendingPeriod = "day" | "week" | "month";
 type CompatFilter = "all" | CompatibilityStatus;
 type LicenseFilter = "all" | "permissive" | "mit" | "apache-2.0" | "bsd" | "unknown";
@@ -77,6 +79,7 @@ function parseCategory(value: string | null): SkillCategory | "All" {
 
 function parseSort(value: string | null): FeedSort {
   if (
+    value === "popular" ||
     value === "trending" ||
     value === "installs" ||
     value === "stars" ||
@@ -84,7 +87,7 @@ function parseSort(value: string | null): FeedSort {
   ) {
     return value;
   }
-  return "trending";
+  return "popular";
 }
 
 function parsePeriod(value: string | null): TrendingPeriod {
@@ -186,6 +189,7 @@ export function GalleryClient({
 
   const [notice, setNotice] = useState<string | null>(null);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
@@ -206,6 +210,9 @@ export function GalleryClient({
   const noticeTimerRef = useRef<number | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const loadingRef = useRef(false);
+  const userMenuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const sortButtonRef = useRef<HTMLButtonElement | null>(null);
+  const searchCacheRef = useRef<Map<string, SkillWithAuthor[]>>(new Map());
   const stripRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef({
     active: false,
@@ -260,9 +267,10 @@ export function GalleryClient({
     return () => window.cancelAnimationFrame(frame);
   }, []);
 
-  // Default smart/AI search when typing in the main search bar (cached & capped server-side)
+  // Fast direct DB search with 110ms debounce + instant in-memory cache (AI smart search lives in Ctrl+S)
   useEffect(() => {
     const trimmed = query.trim();
+    const cacheKey = `${category}:${subTag}:${sort}:${trimmed.toLowerCase()}`;
     if (trimmed.length < 2) {
       const frame = window.requestAnimationFrame(() => {
         setSmartIntent(null);
@@ -272,39 +280,46 @@ export function GalleryClient({
       return () => window.cancelAnimationFrame(frame);
     }
 
+    const cached = searchCacheRef.current.get(cacheKey);
+    if (cached) {
+      const frame = window.requestAnimationFrame(() => {
+        setSmartIntent(null);
+        setSmartResults({ query: trimmed, skills: cached });
+        setSmartSearching(false);
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setSmartSearching(true);
       try {
-        const res = await fetch("/api/search/smart", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: trimmed }),
+        const params = new URLSearchParams({
+          q: trimmed,
+          limit: "40",
+          sort,
+        });
+        if (category !== "All") params.set("category", category);
+        if (category !== "All" && subTag !== "All") params.set("tag", subTag);
+
+        const res = await fetch(`/api/skills?${params.toString()}`, {
           signal: controller.signal,
         });
         if (!res.ok) return;
         const data = (await res.json()) as {
-          query: string;
-          summary: string;
-          mode: "ai" | "smart";
-          keywords: string[];
-          categories: string[];
-          matchedSkills?: SkillWithAuthor[];
+          skills?: SkillWithAuthor[];
         };
-        setSmartIntent({
-          query: data.query,
-          summary: data.summary,
-          mode: data.mode,
-          keywords: data.keywords,
-          categories: data.categories,
-        });
-        setSmartResults({
-          query: data.query,
-          skills: Array.isArray(data.matchedSkills) ? data.matchedSkills : [],
-        });
-        if (data.matchedSkills && data.matchedSkills.length > 0) {
-          setRecentSearches(addRecentSearch(trimmed));
+        const matched = Array.isArray(data.skills) ? data.skills : [];
+        if (searchCacheRef.current.size > 60) {
+          const oldest = searchCacheRef.current.keys().next().value;
+          if (oldest) searchCacheRef.current.delete(oldest);
         }
+        searchCacheRef.current.set(cacheKey, matched);
+        setSmartIntent(null);
+        setSmartResults({
+          query: trimmed,
+          skills: matched,
+        });
       } catch (err) {
         if ((err as Error).name !== "AbortError") {
           setSmartIntent(null);
@@ -315,13 +330,13 @@ export function GalleryClient({
           setSmartSearching(false);
         }
       }
-    }, 320);
+    }, 110);
 
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, category, subTag, sort]);
 
   const { user, profile, loading: authLoading, signOut } = useAuth();
 
@@ -471,6 +486,7 @@ export function GalleryClient({
         const params = new URLSearchParams({
           offset: String(currentOffset),
           limit: "40",
+          sort,
         });
         if (currentCategory !== "All") params.set("category", currentCategory);
         if (currentCategory !== "All" && currentSubTag !== "All") {
@@ -701,26 +717,30 @@ export function GalleryClient({
     if (sort === "stars") {
       return [...baseFiltered].sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0));
     }
-    if (sort === "trending") {
-      // Never hide matching search results behind the 7-day trending time window
-      const inWindow =
-        q || nowMs === null
-          ? baseFiltered
-          : baseFiltered.filter((s) => {
-              const cutoff = nowMs - PERIOD_MS[period];
-              const ts = Date.parse(s.repo_updated_at || s.created_at);
-              return !Number.isNaN(ts) && ts >= cutoff;
-            });
-      return [...inWindow].sort(
+    if (sort === "newest") {
+      return [...baseFiltered].sort(
         (a, b) =>
-          (b.installs ?? 0) + b.like_count - ((a.installs ?? 0) + a.like_count)
+          Date.parse(b.created_at) - Date.parse(a.created_at)
       );
     }
-    return [...baseFiltered].sort(
-      (a, b) =>
-        Date.parse(b.repo_updated_at || b.created_at) -
-        Date.parse(a.repo_updated_at || a.created_at)
-    );
+    if (sort === "trending") {
+      // Recent popular skills weighted by recency + installs/stars/likes
+      return [...baseFiltered].sort((a, b) => {
+        const aTs = Date.parse(a.repo_updated_at || a.created_at) || 0;
+        const bTs = Date.parse(b.repo_updated_at || b.created_at) || 0;
+        const aPop = (a.installs ?? 0) + (a.stars ?? 0) * 0.1 + a.like_count * 10;
+        const bPop = (b.installs ?? 0) + (b.stars ?? 0) * 0.1 + b.like_count * 10;
+        const aAgeDays = nowMs ? Math.max(1, (nowMs - aTs) / 86400000) : 30;
+        const bAgeDays = nowMs ? Math.max(1, (nowMs - bTs) / 86400000) : 30;
+        return bPop / Math.sqrt(bAgeDays) - aPop / Math.sqrt(aAgeDays);
+      });
+    }
+    // Default: "popular" — real installs + GitHub stars + likes
+    return [...baseFiltered].sort((a, b) => {
+      const aScore = (a.installs ?? 0) + (a.stars ?? 0) * 0.1 + a.like_count * 10;
+      const bScore = (b.installs ?? 0) + (b.stars ?? 0) * 0.1 + b.like_count * 10;
+      return bScore - aScore;
+    });
   })();
 
   return (
@@ -746,73 +766,94 @@ export function GalleryClient({
               </p>
             </header>
 
-            {/* Row 2: Full-width hold-and-draggable filter & AI agent logo strip */}
-            <div
-              ref={stripRef}
-              onPointerDown={handleStripPointerDown}
-              onPointerMove={handleStripPointerMove}
-              onPointerUp={handleStripPointerUp}
-              onPointerLeave={handleStripPointerUp}
-              onPointerCancel={handleStripPointerUp}
-              onClickCapture={handleStripClickCapture}
-              role="toolbar"
-              aria-label={
-                category === "All"
-                  ? "Trending and AI agent filters"
-                  : `Filter ${category} sub-categories`
-              }
-              className="no-scrollbar order-3 -mx-4 flex w-[calc(100%+2rem)] min-w-0 basis-[calc(100%+2rem)] cursor-grab items-center gap-2 overflow-x-auto px-4 select-none active:cursor-grabbing sm:-mx-6 sm:w-[calc(100%+3rem)] sm:basis-[calc(100%+3rem)] sm:px-6 lg:mx-0 lg:w-full lg:basis-full lg:px-0"
-            >
-              {category === "All" ? (
-                <>
+            {/* Row 2: Sort dropdown (outside overflow container so menu never clips) + draggable AI agent strip */}
+            <div className="order-3 flex w-full basis-full items-center gap-2 min-w-0">
+              {category === "All" && (
+                <div className="relative shrink-0">
                   <button
+                    ref={sortButtonRef}
                     type="button"
-                    aria-pressed={sort === "trending"}
-                    onClick={() => handleSelectSort("trending")}
-                    className={`pressable inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                      sort === "trending"
-                        ? "bg-chip-active-bg text-chip-active-fg"
-                        : "bg-surface text-foreground/85 hover:bg-surface-hover hover:text-foreground"
-                    }`}
+                    aria-haspopup="menu"
+                    aria-expanded={sortMenuOpen}
+                    onClick={() => setSortMenuOpen((prev) => !prev)}
+                    className="pressable inline-flex shrink-0 items-center gap-1.5 rounded-full bg-chip-active-bg px-3.5 py-1.5 text-[13px] font-medium text-chip-active-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   >
-                    <Flame size={13} strokeWidth={2} aria-hidden="true" />
-                    <span>Trending</span>
+                    {sort === "trending" ? (
+                      <Flame size={13} strokeWidth={2} aria-hidden="true" />
+                    ) : sort === "newest" ? (
+                      <Clock size={13} strokeWidth={2} aria-hidden="true" />
+                    ) : (
+                      <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
+                    )}
+                    <span>
+                      {sort === "trending"
+                        ? "Trending"
+                        : sort === "newest"
+                          ? "Newest"
+                          : "Popular"}
+                    </span>
+                    <ChevronDown
+                      size={13.5}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                      className={`transition-transform duration-150 ${sortMenuOpen ? "rotate-180" : ""}`}
+                    />
                   </button>
 
-                  {sort === "trending" && (
-                    <div
-                      role="group"
-                      aria-label="Trending timeframe"
-                      className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-border bg-surface p-0.5"
-                    >
-                      {(["day", "week", "month"] as const).map((p) => {
-                        const active = period === p;
-                        const label =
-                          p === "day" ? "Day" : p === "week" ? "Week" : "Month";
-                        return (
-                          <button
-                            key={p}
-                            type="button"
-                            onClick={() => handleSelectPeriod(p)}
-                            aria-pressed={active}
-                            className={`pressable rounded-full px-2.5 py-1 text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                              active
-                                ? "bg-background text-foreground shadow-xs"
-                                : "text-muted hover:text-foreground"
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  <span
-                    aria-hidden="true"
-                    className="mx-1 h-4 w-px shrink-0 bg-border"
+                  <MenuModal
+                    open={sortMenuOpen}
+                    onClose={() => setSortMenuOpen(false)}
+                    triggerRef={sortButtonRef}
+                    align="left"
+                    className="z-50 w-[180px]"
+                    items={[
+                      {
+                        id: "popular",
+                        label: "Popular",
+                        icon: <Sparkles size={15} strokeWidth={1.8} aria-hidden="true" />,
+                        onSelect: () => handleSelectSort("popular"),
+                      },
+                      {
+                        id: "trending",
+                        label: "Trending",
+                        icon: <Flame size={15} strokeWidth={1.8} aria-hidden="true" />,
+                        onSelect: () => handleSelectSort("trending"),
+                      },
+                      {
+                        id: "newest",
+                        label: "Newest",
+                        icon: <Clock size={15} strokeWidth={1.8} aria-hidden="true" />,
+                        onSelect: () => handleSelectSort("newest"),
+                      },
+                    ]}
                   />
+                </div>
+              )}
 
+              {category === "All" && (
+                <span
+                  aria-hidden="true"
+                  className="mx-0.5 h-4 w-px shrink-0 bg-border"
+                />
+              )}
+
+              <div
+                ref={stripRef}
+                onPointerDown={handleStripPointerDown}
+                onPointerMove={handleStripPointerMove}
+                onPointerUp={handleStripPointerUp}
+                onPointerLeave={handleStripPointerUp}
+                onPointerCancel={handleStripPointerUp}
+                onClickCapture={handleStripClickCapture}
+                role="toolbar"
+                aria-label={
+                  category === "All"
+                    ? "AI agent filters"
+                    : `Filter ${category} sub-categories`
+                }
+                className="no-scrollbar flex min-w-0 flex-1 cursor-grab items-center gap-2 overflow-x-auto select-none active:cursor-grabbing"
+              >
+                {category === "All" ? (
                   <div
                     role="group"
                     aria-label="Filter by AI agent"
@@ -839,7 +880,6 @@ export function GalleryClient({
                       );
                     })}
                   </div>
-                </>
               ) : (
                 subCategoryPills.map(({ slug, label }) => {
                   const selected = activeSubTag === slug;
@@ -860,6 +900,7 @@ export function GalleryClient({
                   );
                 })
               )}
+              </div>
             </div>
 
             {/* Row 1 Right: Search bar, Filters, and Sign up / Account menu */}
@@ -1037,8 +1078,7 @@ export function GalleryClient({
                 className={`btn-secondary inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 px-2.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-auto sm:min-w-0 sm:px-3 sm:py-1.5 ${
                   filtersOpen ||
                   activeFilterCount > 0 ||
-                  sort !== "trending" ||
-                  period !== "week"
+                  sort !== "popular"
                     ? "border-primary/40 text-primary"
                     : ""
                 }`}
@@ -1061,6 +1101,7 @@ export function GalleryClient({
               ) : user ? (
                 <div className="relative shrink-0">
                   <button
+                    ref={userMenuButtonRef}
                     type="button"
                     onClick={() => setUserMenuOpen((prev) => !prev)}
                     aria-label="Account menu"
@@ -1091,6 +1132,7 @@ export function GalleryClient({
                   <MenuModal
                     open={userMenuOpen}
                     onClose={() => setUserMenuOpen(false)}
+                    triggerRef={userMenuButtonRef}
                     align="right"
                     className="z-50"
                     items={

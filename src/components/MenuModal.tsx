@@ -20,6 +20,7 @@ interface MenuModalProps {
   items: MenuModalItem[];
   align?: "left" | "right";
   className?: string;
+  triggerRef?: React.RefObject<HTMLElement | null>;
 }
 
 /**
@@ -31,6 +32,7 @@ export function MenuModal({
   items,
   align = "left",
   className = "",
+  triggerRef,
 }: MenuModalProps) {
   const ref = useRef<HTMLDivElement | null>(null);
   useMenuSound(open);
@@ -43,9 +45,10 @@ export function MenuModal({
     }
 
     function onPointerDown(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        onClose();
-      }
+      const target = e.target as Node;
+      if (ref.current?.contains(target)) return;
+      if (triggerRef?.current?.contains(target)) return;
+      onClose();
     }
 
     window.addEventListener("keydown", onKeyDown);
@@ -54,7 +57,7 @@ export function MenuModal({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("mousedown", onPointerDown);
     };
-  }, [open, onClose]);
+  }, [open, onClose, triggerRef]);
 
   return (
     <AnimatePresence>
