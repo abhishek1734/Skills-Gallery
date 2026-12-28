@@ -74,13 +74,13 @@ export function GallerySkeleton() {
         <div className="border-b border-border bg-background/95">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:px-6 xl:gap-y-0 xl:pt-0 xl:pb-2.5">
             {/* Row 1 Left: Title & subtitle */}
-            <div className="order-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 xl:h-[63px] xl:flex-nowrap xl:items-center">
+            <div className="order-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 xl:h-[calc(4rem-1px)] xl:flex-nowrap xl:items-center">
               <Skeleton className="h-7 w-28" />
               <Skeleton className="h-4 w-64 max-w-full" />
             </div>
 
             {/* Row 1 Right: Search, Filters & Sign up */}
-            <div className="order-2 flex w-full shrink-0 items-center gap-2 xl:ml-auto xl:h-[63px] xl:w-auto xl:gap-2.5">
+            <div className="order-2 flex w-full shrink-0 items-center gap-2 xl:ml-auto xl:h-[calc(4rem-1px)] xl:w-auto xl:gap-2.5">
               <Skeleton className="h-10 flex-1 rounded-[10px] sm:h-9 xl:w-[252px] xl:flex-none" />
               <Skeleton className="h-10 w-10 rounded-[10px] sm:h-9 sm:w-20" />
               <Skeleton className="h-10 w-20 rounded-[10px] sm:h-9" />
