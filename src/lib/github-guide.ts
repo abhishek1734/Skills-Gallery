@@ -636,6 +636,7 @@ export interface GitHubRepoStats {
   forks: number | null;
   lastCommit: string | null;
   contributorsCount: number | null;
+  description: string | null;
   authorLogin: string | null;
   authorName: string | null;
   authorAvatar: string | null;
@@ -668,6 +669,7 @@ export async function getGitHubRepoStats(
   let forks: number | null = null;
   let lastCommit: string | null = null;
   let contributorsCount: number | null = null;
+  let description: string | null = null;
   let authorLogin: string | null = repo.split("/")[0] || null;
   let authorName: string | null = null;
   let authorAvatar: string | null = null;
@@ -690,12 +692,16 @@ export async function getGitHubRepoStats(
       stargazers_count?: number;
       forks_count?: number;
       pushed_at?: string | null;
+      description?: string | null;
       owner?: { login?: string; avatar_url?: string } | null;
     } | null;
     if (data) {
       if (typeof data.stargazers_count === "number") stars = data.stargazers_count;
       if (typeof data.forks_count === "number") forks = data.forks_count;
       if (data.pushed_at) lastCommit = data.pushed_at;
+      if (typeof data.description === "string" && data.description.trim()) {
+        description = data.description.trim();
+      }
       if (data.owner?.login) authorLogin = data.owner.login;
       if (data.owner?.avatar_url) authorAvatar = data.owner.avatar_url;
     }
@@ -745,6 +751,7 @@ export async function getGitHubRepoStats(
     forks,
     lastCommit,
     contributorsCount,
+    description,
     authorLogin,
     authorName,
     authorAvatar,

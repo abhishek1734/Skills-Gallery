@@ -31,8 +31,8 @@ import {
   getGitHubRepoUrl,
   getInstallCommand,
   getInstallPrompt,
-  getShortSkillName,
 } from "@/lib/install-prompt";
+import { getQuickSummary } from "@/lib/quick-summary";
 import {
   buildExcerpt,
   classifyAgentCompatibility,
@@ -237,10 +237,36 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
     instructions: skillDoc?.rawMarkdown || skill.instructions,
     explicitSkillName: skillDoc?.skillName,
   };
-  const shortSkillName = getShortSkillName(installTarget);
   const githubRepoUrl = getGitHubRepoUrl(installTarget);
   const installCommand = getInstallCommand(installTarget);
   const installPrompt = getInstallPrompt(installTarget);
+
+  // Separate GitHub repo "About" description from the plain-English Quick Summary
+  const repoAbout = repoStats?.description?.trim() || null;
+  const readmeText =
+    installGuide?.sections
+      ?.slice(0, 4)
+      .map((s) => `${s.heading}\n${s.body}`)
+      .join("\n\n") || null;
+
+  const quickSummary = await getQuickSummary({
+    skillId: skill.id,
+    title: skill.title,
+    repoAbout,
+    readmeText,
+    skillDocDescription: skillDoc?.frontmatterDescription || null,
+    skillMarkdown: skillDoc?.bodyMarkdown || skill.instructions || null,
+    dbSummary: skill.summary,
+    dbDescription: skill.description,
+  });
+
+  const normalizeCompare = (text: string) =>
+    text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const hasDistinctRepoAbout =
+    Boolean(repoAbout) &&
+    normalizeCompare(repoAbout!) !== normalizeCompare(quickSummary.text);
+  const sidebarAboutText = hasDistinctRepoAbout ? repoAbout! : summaryText;
+  const showSidebarAboutLabel = hasDistinctRepoAbout;
 
   const reportHref = githubRepoUrl
     ? `${githubRepoUrl}/issues`
@@ -321,6 +347,21 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
             </div>
 
             <div className="space-y-8 px-2 sm:px-4 lg:px-6">
+              {/* Quick summary (3–4 lines max, plain-English AI summary with fallback) */}
+              {quickSummary.text && (
+                <section aria-labelledby="quick-summary-heading" className="max-w-[68ch]">
+                  <h2
+                    id="quick-summary-heading"
+                    className="text-[11px] font-semibold tracking-[0.08em] text-muted uppercase"
+                  >
+                    Quick summary
+                  </h2>
+                  <p className="mt-2 line-clamp-4 text-[15px] leading-relaxed text-foreground/90">
+                    {quickSummary.text}
+                  </p>
+                </section>
+              )}
+
               {/* skills.sh-style Installation section (Command | Prompt) */}
               <SkillInstallation command={installCommand} prompt={installPrompt} />
 
@@ -390,7 +431,8 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
 
                 <TranslatableSkillHeader
                   title={skill.title}
-                  summary={summaryText}
+                  summary={sidebarAboutText}
+                  aboutLabel={showSidebarAboutLabel ? "About" : undefined}
                 />
               </div>
 
