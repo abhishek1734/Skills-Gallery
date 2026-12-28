@@ -95,6 +95,36 @@ const AGENT_PATTERNS: Record<
     configFiles: [".windsurfrules", ".windsurf/"],
     exclusiveSyntax: [/\.windsurfrules/i, /\.windsurf\//i],
   },
+  Cline: {
+    mention: /\bcline\b|\.clinerules|\.cline\//i,
+    configFiles: [".clinerules", ".cline/"],
+    exclusiveSyntax: [/\.clinerules/i, /\.cline\//i],
+  },
+  Continue: {
+    mention: /\bcontinue\.dev\b|\.continue\//i,
+    configFiles: [".continue/", ".continue/config.yaml"],
+    exclusiveSyntax: [/\.continue\//i],
+  },
+  Aider: {
+    mention: /\baider\b|\.aider\.conf\.yml|CONVENTIONS\.md/i,
+    configFiles: [".aider.conf.yml", "CONVENTIONS.md"],
+    exclusiveSyntax: [/\.aider\.conf\.yml/i, /\/add\b/i],
+  },
+  "Roo Code": {
+    mention: /\broo\s*code\b|\.roo\//i,
+    configFiles: [".roo/", ".roomodes"],
+    exclusiveSyntax: [/\.roomodes/i, /\.roo\//i],
+  },
+  Augment: {
+    mention: /\baugment\b|\.augment\//i,
+    configFiles: [".augment/"],
+    exclusiveSyntax: [/\.augment\//i],
+  },
+  Amp: {
+    mention: /\bamp\b|sourcegraph\s+amp|\.amp\//i,
+    configFiles: [".amp/"],
+    exclusiveSyntax: [/\.amp\//i],
+  },
 };
 
 function hasStandardSkillFrontmatter(markdown: string): boolean {

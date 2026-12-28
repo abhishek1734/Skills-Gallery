@@ -206,6 +206,51 @@ export function GalleryClient({
   const noticeTimerRef = useRef<number | null>(null);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const loadingRef = useRef(false);
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef({
+    active: false,
+    moved: false,
+    startX: 0,
+    startScrollLeft: 0,
+  });
+
+  function handleStripPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    // Let native touch scrolling handle touch pointers
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    const el = stripRef.current;
+    if (!el) return;
+    dragStateRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startScrollLeft: el.scrollLeft,
+    };
+  }
+
+  function handleStripPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const state = dragStateRef.current;
+    const el = stripRef.current;
+    if (!state.active || !el) return;
+    const dx = e.clientX - state.startX;
+    if (!state.moved && Math.abs(dx) > 5) {
+      state.moved = true;
+    }
+    if (state.moved) {
+      el.scrollLeft = state.startScrollLeft - dx;
+    }
+  }
+
+  function handleStripPointerUp() {
+    dragStateRef.current.active = false;
+  }
+
+  function handleStripClickCapture(e: React.MouseEvent<HTMLDivElement>) {
+    if (dragStateRef.current.moved) {
+      e.preventDefault();
+      e.stopPropagation();
+      dragStateRef.current.moved = false;
+    }
+  }
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -688,29 +733,35 @@ export function GalleryClient({
       />
 
       <main className="min-h-screen lg:pl-[268px]">
-        {/* Non-sticky page heading & short subtitle (scrolls away naturally) */}
-        <header className="px-4 pt-5 pb-1 sm:px-6 lg:px-6 lg:pt-6">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="text-[20px] font-semibold tracking-tight text-foreground sm:text-[22px]">
-              {category === "All" ? "All skills" : category}
-            </h1>
-            <p className="text-[14px] text-muted sm:text-[15px]">
-              {CATEGORY_SUBTITLES[category]}
-            </p>
-          </div>
-        </header>
+        {/* Sticky header: Row 1 = Title + Search/Filters/Sign up, Row 2 = Draggable AI agent strip */}
+        <div className="sticky top-[60px] z-30 border-b border-border bg-background/95 backdrop-blur-md lg:top-0">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:px-6">
+            {/* Row 1 Left: Page heading & short subtitle */}
+            <header className="order-1 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <h1 className="text-[20px] font-semibold tracking-tight text-foreground sm:text-[22px]">
+                {category === "All" ? "All skills" : category}
+              </h1>
+              <p className="text-[14px] text-muted sm:text-[15px]">
+                {CATEGORY_SUBTITLES[category]}
+              </p>
+            </header>
 
-        {/* Fixed pills & search bar (stays pinned while scrolling; stacks cleanly on mobile/tablet) */}
-        <div className="sticky top-[60px] z-30 border-b border-border bg-background/95 backdrop-blur-md lg:top-0 xl:h-16">
-          <div className="flex h-full flex-col justify-center gap-2 px-4 py-2.5 sm:px-6 xl:flex-row xl:items-center xl:justify-between xl:py-0">
+            {/* Row 2: Full-width hold-and-draggable filter & AI agent logo strip */}
             <div
+              ref={stripRef}
+              onPointerDown={handleStripPointerDown}
+              onPointerMove={handleStripPointerMove}
+              onPointerUp={handleStripPointerUp}
+              onPointerLeave={handleStripPointerUp}
+              onPointerCancel={handleStripPointerUp}
+              onClickCapture={handleStripClickCapture}
               role="toolbar"
               aria-label={
                 category === "All"
                   ? "Trending and AI agent filters"
                   : `Filter ${category} sub-categories`
               }
-              className="no-scrollbar -mx-4 flex min-w-0 items-center gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 xl:mx-0 xl:px-0"
+              className="no-scrollbar order-3 -mx-4 flex w-[calc(100%+2rem)] min-w-0 basis-[calc(100%+2rem)] cursor-grab items-center gap-2 overflow-x-auto px-4 select-none active:cursor-grabbing sm:-mx-6 sm:w-[calc(100%+3rem)] sm:basis-[calc(100%+3rem)] sm:px-6 lg:mx-0 lg:w-full lg:basis-full lg:px-0"
             >
               {category === "All" ? (
                 <>
@@ -811,7 +862,8 @@ export function GalleryClient({
               )}
             </div>
 
-            <div className="flex w-full shrink-0 items-center gap-2 xl:w-auto xl:gap-2.5">
+            {/* Row 1 Right: Search bar, Filters, and Sign up / Account menu */}
+            <div className="order-2 flex w-full shrink-0 items-center gap-2 xl:ml-auto xl:w-auto xl:gap-2.5">
               {(() => {
                 const suggestion =
                   searchFocused && query.length > 0

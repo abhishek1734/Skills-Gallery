@@ -6,6 +6,12 @@ export const SUPPORTED_AGENTS = [
   "Gemini CLI",
   "OpenCode",
   "Windsurf",
+  "Cline",
+  "Continue",
+  "Aider",
+  "Roo Code",
+  "Augment",
+  "Amp",
 ] as const;
 
 export type SupportedAgent = (typeof SUPPORTED_AGENTS)[number];
@@ -33,6 +39,12 @@ export const AGENT_SHORT_LABELS: Record<SupportedAgent, string> = {
   "Gemini CLI": "Gemini",
   OpenCode: "OpenCode",
   Windsurf: "Windsurf",
+  Cline: "Cline",
+  Continue: "Continue",
+  Aider: "Aider",
+  "Roo Code": "Roo Code",
+  Augment: "Augment",
+  Amp: "Amp",
 };
 
 export const COMPATIBILITY_LABELS: Record<CompatibilityStatus, string> = {
@@ -50,6 +62,12 @@ export const AGENT_TO_SLUG: Record<SupportedAgent, string> = {
   "Gemini CLI": "gemini-cli",
   OpenCode: "opencode",
   Windsurf: "windsurf",
+  Cline: "cline",
+  Continue: "continue",
+  Aider: "aider",
+  "Roo Code": "roo-code",
+  Augment: "augment",
+  Amp: "amp",
 };
 
 const SLUG_TO_AGENT: Record<string, SupportedAgent> = Object.fromEntries(

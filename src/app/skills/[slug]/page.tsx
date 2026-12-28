@@ -328,17 +328,18 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
                 />
               )}
 
-              {/* Like icon + Save button overlaid at cover's bottom-right */}
-              <div className="absolute right-3 bottom-3 z-20">
-                <SaveSkillButton
-                  skillId={skill.id}
-                  title={skill.title}
-                  initialLikeCount={skill.like_count}
-                />
-              </div>
             </div>
 
-            <div className="mx-auto w-full max-w-[920px] space-y-8 px-4 pt-3 text-left sm:px-8 sm:pt-4 lg:px-12 lg:pt-6">
+            {/* Like & Save actions placed cleanly below the banner */}
+            <div className="-mt-4 flex justify-end">
+              <SaveSkillButton
+                skillId={skill.id}
+                title={skill.title}
+                initialLikeCount={skill.like_count}
+              />
+            </div>
+
+            <div className="mx-auto w-full max-w-[920px] space-y-8 px-4 pt-1 text-left sm:px-8 sm:pt-2 lg:px-12 lg:pt-3">
               {/* Quick summary (3–4 lines max, plain-English AI summary with fallback) */}
               {quickSummary.text && (
                 <section aria-labelledby="quick-summary-heading" className="max-w-[75ch]">

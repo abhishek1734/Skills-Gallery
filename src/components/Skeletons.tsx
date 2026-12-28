@@ -70,28 +70,31 @@ export function GallerySkeleton() {
           </div>
         </div>
 
-        {/* Non-sticky heading skeleton */}
-        <div className="px-4 pt-5 pb-1 sm:px-6 lg:px-6 lg:pt-6">
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <Skeleton className="h-7 w-28" />
-            <Skeleton className="h-4 w-64 max-w-full" />
-          </div>
-        </div>
+        {/* Sticky 2-row header skeleton: Row 1 = Title + Search/Filters/Sign up, Row 2 = Agent strip */}
+        <div className="border-b border-border bg-background/95">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:px-6">
+            {/* Row 1 Left: Title & subtitle */}
+            <div className="order-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <Skeleton className="h-7 w-28" />
+              <Skeleton className="h-4 w-64 max-w-full" />
+            </div>
 
-        {/* Fixed pills & search bar skeleton */}
-        <div className="border-b border-border px-4 py-3 sm:px-6 lg:flex lg:h-16 lg:items-center lg:justify-between lg:px-6 lg:py-0">
-          <div className="flex items-center gap-2 overflow-hidden">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Skeleton
-                key={i}
-                className="h-8 w-24 shrink-0 rounded-full"
-              />
-            ))}
-          </div>
-          <div className="mt-2.5 flex items-center gap-2 lg:mt-0">
-            <Skeleton className="h-10 flex-1 rounded-[10px] sm:h-9 sm:w-[236px] sm:flex-none md:w-[264px]" />
-            <Skeleton className="h-10 w-10 rounded-[10px] sm:h-9 sm:w-20" />
-            <Skeleton className="h-10 w-20 rounded-[10px] sm:h-9" />
+            {/* Row 1 Right: Search, Filters & Sign up */}
+            <div className="order-2 flex w-full shrink-0 items-center gap-2 xl:ml-auto xl:w-auto xl:gap-2.5">
+              <Skeleton className="h-10 flex-1 rounded-[10px] sm:h-9 xl:w-[252px] xl:flex-none" />
+              <Skeleton className="h-10 w-10 rounded-[10px] sm:h-9 sm:w-20" />
+              <Skeleton className="h-10 w-20 rounded-[10px] sm:h-9" />
+            </div>
+
+            {/* Row 2: Full-width AI agent pills strip */}
+            <div className="order-3 flex w-full basis-full items-center gap-2 overflow-hidden">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <Skeleton
+                  key={i}
+                  className="h-8 w-24 shrink-0 rounded-full"
+                />
+              ))}
+            </div>
           </div>
         </div>
 
@@ -119,7 +122,13 @@ export function DetailSkeleton() {
           {/* Cover preview frame */}
           <Skeleton className="h-[200px] w-full rounded-[12px] border border-border/50 sm:h-[250px] lg:h-[280px]" />
 
-          <div className="mx-auto w-full max-w-[920px] space-y-8 px-4 pt-3 text-left sm:px-8 sm:pt-4 lg:px-12 lg:pt-6">
+          {/* Below-banner Like & Save buttons skeleton */}
+          <div className="-mt-4 flex justify-end gap-1.5">
+            <Skeleton className="h-8 w-14 rounded-[10px]" />
+            <Skeleton className="h-8 w-[74px] rounded-[10px]" />
+          </div>
+
+          <div className="mx-auto w-full max-w-[920px] space-y-8 px-4 pt-1 text-left sm:px-8 sm:pt-2 lg:px-12 lg:pt-3">
             {/* Quick summary skeleton (3 lines, max-w-[75ch]) */}
             <div className="max-w-[75ch] space-y-2.5">
               <Skeleton className="h-5 w-32" />

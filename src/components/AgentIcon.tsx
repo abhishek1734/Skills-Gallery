@@ -137,5 +137,131 @@ export function AgentIcon({
           <path d="M23.55 5.067c-1.2038-.002-2.1806.973-2.1806 2.1765v4.8676c0 .972-.8035 1.7594-1.7597 1.7594-.568 0-1.1352-.286-1.4718-.7659l-4.9713-7.1003c-.4125-.5896-1.0837-.941-1.8103-.941-1.1334 0-2.1533.9635-2.1533 2.153v4.8957c0 .972-.7969 1.7594-1.7596 1.7594-.57 0-1.1363-.286-1.4728-.7658L.4076 5.1598C.2822 4.9798 0 5.0688 0 5.2882v4.2452c0 .2147.0656.4228.1884.599l5.4748 7.8183c.3234.462.8006.8052 1.3509.9298 1.3771.313 2.6446-.747 2.6446-2.0977v-4.893c0-.972.7875-1.7593 1.7596-1.7593h.003a1.798 1.798 0 0 1 1.4718.7658l4.9723 7.0994c.4135.5905 1.05.941 1.8093.941 1.1587 0 2.1515-.9645 2.1515-2.153v-4.8948c0-.972.7875-1.7594 1.7596-1.7594h.194a.22.22 0 0 0 .2204-.2202v-4.622a.22.22 0 0 0-.2203-.2203Z" />
         </svg>
       );
+
+    case "Cline":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          role="img"
+          aria-hidden="true"
+          className={className}
+        >
+          <rect x="4" y="6" width="16" height="12" rx="4" fill="none" stroke="currentColor" strokeWidth="2" />
+          <circle cx="9.5" cy="12" r="1.75" />
+          <circle cx="14.5" cy="12" r="1.75" />
+          <path d="M12 2.5V6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      );
+
+    case "Continue":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          role="img"
+          aria-hidden="true"
+          className={className}
+        >
+          <path
+            d="M15.5 6.5a6.5 6.5 0 1 0 0 11"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+          <path
+            d="M14 12h6m-2.5-2.5L20 12l-2.5 2.5"
+            stroke="#3B46F2"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+
+    case "Aider":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          role="img"
+          aria-hidden="true"
+          className={className}
+        >
+          <path
+            d="M6.5 18.5 12 5l5.5 13.5"
+            stroke="#16A34A"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M8.6 14h6.8"
+            stroke="#16A34A"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+
+    case "Roo Code":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          role="img"
+          aria-hidden="true"
+          className={className}
+        >
+          <path d="M5 19V6a2 2 0 0 1 2-2h6.5a4.5 4.5 0 0 1 1.6 8.7L19 19h-3.1l-3.4-5.7H8V19H5Zm3-8.5h5.2a1.75 1.75 0 0 0 0-3.5H8v3.5Z" />
+        </svg>
+      );
+
+    case "Augment":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          role="img"
+          aria-hidden="true"
+          className={className}
+        >
+          <path
+            d="M12 3 4 19h3.4l1.7-3.6h5.8L16.6 19H20L12 3Zm-1.6 9.5L12 8.9l1.6 3.6h-3.2Z"
+            fill="#6366F1"
+          />
+        </svg>
+      );
+
+    case "Amp":
+      return (
+        <svg
+          width={size}
+          height={size}
+          viewBox="0 0 24 24"
+          fill="none"
+          role="img"
+          aria-hidden="true"
+          className={className}
+        >
+          <path
+            d="M13.5 2.5 5 13h6l-1 8.5L19 10.5h-6l.5-8Z"
+            fill="#F59E0B"
+            stroke="#D97706"
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
   }
 }

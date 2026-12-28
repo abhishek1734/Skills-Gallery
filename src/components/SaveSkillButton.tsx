@@ -48,10 +48,10 @@ export function SaveSkillButton({
         onClick={() => void handleLike()}
         aria-label={liked ? `Unlike ${title}` : `Like ${title}`}
         aria-pressed={liked}
-        className={`pressable inline-flex h-8 items-center gap-1.5 rounded-[10px] px-2.5 text-[12.5px] font-medium shadow-sm backdrop-blur-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+        className={`pressable inline-flex h-8 items-center gap-1.5 rounded-[10px] border px-2.5 text-[12.5px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
           liked
-            ? "bg-background text-primary"
-            : "bg-background/95 text-foreground hover:bg-background"
+            ? "border-primary/35 bg-primary/5 text-primary"
+            : "border-border bg-background text-foreground hover:bg-surface"
         }`}
       >
         <Heart
@@ -68,10 +68,10 @@ export function SaveSkillButton({
         onClick={() => void handleSave()}
         aria-label={saved ? `Remove ${title} from saved` : `Save ${title}`}
         aria-pressed={saved}
-        className={`pressable inline-flex h-8 items-center gap-1.5 rounded-[10px] px-3 text-[12.5px] font-medium shadow-sm backdrop-blur-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+        className={`pressable inline-flex h-8 items-center gap-1.5 rounded-[10px] border px-3 text-[12.5px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
           saved
-            ? "bg-background text-primary"
-            : "bg-background/95 text-foreground hover:bg-background"
+            ? "border-primary/35 bg-primary/5 text-primary"
+            : "border-border bg-background text-foreground hover:bg-surface"
         }`}
       >
         <Bookmark

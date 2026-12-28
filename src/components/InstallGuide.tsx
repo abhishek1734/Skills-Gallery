@@ -1361,15 +1361,32 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
             aria-label={`${docTitle} sections`}
             className="flex flex-wrap gap-1.5"
           >
-            {sections.map((section, idx) => (
-              <a
-                key={`${activeTab}-${languageView}-${section.heading}-${idx}`}
-                href={`#${slugifyHeading(section.heading, idx)}`}
-                className="pressable rounded-full border border-border bg-background px-2.5 py-1 text-[12px] font-medium text-muted transition-colors hover:border-foreground/25 hover:text-foreground"
-              >
-                {section.heading}
-              </a>
-            ))}
+            {sections.map((section, idx) => {
+              const targetId = slugifyHeading(section.heading, idx);
+              return (
+                <a
+                  key={`${activeTab}-${languageView}-${section.heading}-${idx}`}
+                  href={`#${targetId}`}
+                  onClick={(e) => {
+                    const target = document.getElementById(targetId);
+                    if (!target) return;
+                    e.preventDefault();
+                    const prefersReduced =
+                      typeof window !== "undefined" &&
+                      window.matchMedia("(prefers-reduced-motion: reduce)")
+                        .matches;
+                    target.scrollIntoView({
+                      behavior: prefersReduced ? "auto" : "smooth",
+                      block: "start",
+                    });
+                    window.history.replaceState(null, "", `#${targetId}`);
+                  }}
+                  className="pressable rounded-full border border-border bg-background px-2.5 py-1 text-[12px] font-medium text-muted transition-colors hover:border-foreground/25 hover:text-foreground"
+                >
+                  {section.heading}
+                </a>
+              );
+            })}
           </nav>
         )}
       </div>
