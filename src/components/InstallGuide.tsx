@@ -919,9 +919,9 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
   const [activeTab, setActiveTab] = useState<"skill" | "readme">(
     hasSkill ? "skill" : "readme"
   );
-  // Default to AI Translated English whenever foreign-language content is detected
+  // Default to Original on load (0 AI tokens until user explicitly clicks Translate)
   const [languageView, setLanguageView] = useState<"translated" | "original">(
-    "translated"
+    "original"
   );
   const [translatedByTab, setTranslatedByTab] = useState<
     Partial<Record<"skill" | "readme", TranslatableSection[]>>
@@ -972,7 +972,7 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
     }
   })();
 
-  // Live 1s countdown when free AI providers are in cooldown; auto-retry at 0s
+  // Live 1s countdown when free AI providers are in cooldown
   useEffect(() => {
     if (!cooldownEndsAt) return;
 
@@ -1005,94 +1005,89 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
     };
   }, [cooldownEndsAt, currentTabKey]);
 
-  useEffect(() => {
-    if (!isForeignLanguage) return;
-    if (languageView !== "translated") return;
-    if (translatedSections || translateError || cooldownEndsAt) return;
-    if (originalSections.length === 0) return;
-
-    const controller = new AbortController();
-    const tabKey = currentTabKey;
-
-    async function runTranslate() {
-      setTranslatingTab(tabKey);
-      try {
-        const res = await fetch("/api/translate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sections: originalSections }),
-          signal: controller.signal,
-        });
-        const data = (await res.json().catch(() => null)) as {
-          sections?: TranslatableSection[];
-          provider?: string;
-          error?: string;
-          retryAfterSeconds?: number;
-        } | null;
-
-        if (!res.ok || !data?.sections || data.sections.length === 0) {
-          if (data?.retryAfterSeconds && data.retryAfterSeconds > 0) {
-            setCooldownEndsAtByTab((prev) => ({
-              ...prev,
-              [tabKey]: Date.now() + data.retryAfterSeconds! * 1000,
-            }));
-          }
-          setTranslateErrorByTab((prev) => ({
-            ...prev,
-            [tabKey]:
-              data?.error ||
-              "All free AI providers failed to respond. Showing original text.",
-          }));
-          return;
-        }
-
-        setCooldownEndsAtByTab((prev) => {
-          const next = { ...prev };
-          delete next[tabKey];
-          return next;
-        });
-        setTranslatedByTab((prev) => ({
-          ...prev,
-          [tabKey]: data.sections,
-        }));
-        if (data.provider) {
-          setProviderByTab((prev) => ({
-            ...prev,
-            [tabKey]: data.provider,
-          }));
-        }
-      } catch (err) {
-        if ((err as Error).name !== "AbortError") {
-          setTranslateErrorByTab((prev) => ({
-            ...prev,
-            [tabKey]: "Network error while translating. Showing original text.",
-          }));
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setTranslatingTab((prev) => (prev === tabKey ? null : prev));
-        }
-      }
+  async function handleTranslate() {
+    if (!isForeignLanguage || originalSections.length === 0 || isTranslating) {
+      return;
+    }
+    // Already translated this tab: just switch view with 0 AI calls
+    if (translatedSections && translatedSections.length > 0) {
+      setLanguageView("translated");
+      return;
+    }
+    if (cooldownEndsAt && cooldownEndsAt > Date.now()) {
+      return;
     }
 
-    void runTranslate();
-    return () => controller.abort();
-  }, [
-    isForeignLanguage,
-    languageView,
-    currentTabKey,
-    originalSections,
-    translatedSections,
-    translateError,
-    cooldownEndsAt,
-  ]);
+    const tabKey = currentTabKey;
+    setTranslatingTab(tabKey);
+    setTranslateErrorByTab((prev) => {
+      const next = { ...prev };
+      delete next[tabKey];
+      return next;
+    });
+
+    try {
+      const res = await fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sections: originalSections }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        sections?: TranslatableSection[];
+        provider?: string;
+        error?: string;
+        retryAfterSeconds?: number;
+      } | null;
+
+      if (!res.ok || !data?.sections || data.sections.length === 0) {
+        if (data?.retryAfterSeconds && data.retryAfterSeconds > 0) {
+          setCooldownEndsAtByTab((prev) => ({
+            ...prev,
+            [tabKey]: Date.now() + data.retryAfterSeconds! * 1000,
+          }));
+        }
+        setTranslateErrorByTab((prev) => ({
+          ...prev,
+          [tabKey]:
+            data?.error ||
+            "All free AI providers failed to respond. Showing original text.",
+        }));
+        return;
+      }
+
+      setCooldownEndsAtByTab((prev) => {
+        const next = { ...prev };
+        delete next[tabKey];
+        return next;
+      });
+      setTranslatedByTab((prev) => ({
+        ...prev,
+        [tabKey]: data.sections,
+      }));
+      if (data.provider) {
+        setProviderByTab((prev) => ({
+          ...prev,
+          [tabKey]: data.provider,
+        }));
+      }
+      setLanguageView("translated");
+    } catch {
+      setTranslateErrorByTab((prev) => ({
+        ...prev,
+        [tabKey]: "Network error while translating. Showing original text.",
+      }));
+    } finally {
+      setTranslatingTab((prev) => (prev === tabKey ? null : prev));
+    }
+  }
 
   if (!hasSkill && !hasReadme) return null;
 
+  const hasTranslation = Boolean(
+    translatedSections && translatedSections.length > 0
+  );
   const showingTranslated =
-    isForeignLanguage &&
-    languageView === "translated" &&
-    Boolean(translatedSections && translatedSections.length > 0);
+    isForeignLanguage && languageView === "translated" && hasTranslation;
   const sections = showingTranslated ? translatedSections! : originalSections;
   const sourceUrl = showingSkill ? skillDoc!.fileUrl : guide!.readmeUrl;
   const repoLabel = showingSkill ? skillDoc!.repo : guide!.repo;
@@ -1165,101 +1160,112 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
               </span>
             )}
 
-            {/* AI Translated | Original toggle + inline status / model badge */}
+            {/* On-demand Translate button (saves tokens); expands to AI Translated | Original toggle once translated */}
             {isForeignLanguage && (
               <div className="inline-flex flex-wrap items-center gap-2">
-                <div
-                  role="tablist"
-                  aria-label="Language view"
-                  className="inline-flex items-center gap-0.5 rounded-[9px] border border-border bg-background p-0.5"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={languageView === "translated"}
-                    onClick={() => setLanguageView("translated")}
-                    className={`pressable inline-flex items-center gap-1.5 rounded-[7px] px-2.5 py-1 text-[12px] font-medium transition-colors ${
-                      languageView === "translated"
-                        ? "bg-surface text-foreground shadow-xs"
-                        : "text-muted hover:text-foreground"
-                    }`}
-                  >
-                    {isTranslating && languageView === "translated" ? (
-                      <Loader2
-                        size={12}
-                        className="animate-spin text-primary"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <Languages
-                        size={12}
-                        strokeWidth={1.85}
-                        className={
-                          languageView === "translated"
-                            ? "text-primary"
-                            : "text-muted"
-                        }
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span>AI Translated</span>
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={languageView === "original"}
-                    onClick={() => setLanguageView("original")}
-                    className={`pressable rounded-[7px] px-2.5 py-1 text-[12px] font-medium transition-colors ${
-                      languageView === "original"
-                        ? "bg-surface text-foreground shadow-xs"
-                        : "text-muted hover:text-foreground"
-                    }`}
-                  >
-                    Original
-                  </button>
-                </div>
-
-                {languageView === "translated" && isTranslating && (
-                  <span className="text-[12px] text-muted">
-                    Translating to English…
-                  </span>
-                )}
-                {languageView === "translated" &&
-                  !isTranslating &&
-                  showingTranslated &&
-                  providerLabel && (
-                    <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted ring-1 ring-border/70">
-                      via {providerLabel}
-                    </span>
-                  )}
-                {languageView === "translated" &&
-                  !isTranslating &&
-                  translateError &&
-                  (cooldownEndsAt && cooldownSecondsLeft > 0 ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-0.5 text-[11.5px] font-medium text-muted ring-1 ring-border/70">
-                      <span>AI cooling down — retrying in</span>
-                      <span className="font-semibold tabular-nums text-foreground">
-                        {cooldownSecondsLeft}s
-                      </span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-2 text-[12px] text-muted">
-                      <span>{translateError}</span>
+                {hasTranslation ? (
+                  <>
+                    <div
+                      role="tablist"
+                      aria-label="Language view"
+                      className="inline-flex items-center gap-0.5 rounded-[9px] border border-border bg-background p-0.5"
+                    >
                       <button
                         type="button"
-                        onClick={() => {
-                          setTranslateErrorByTab((prev) => {
-                            const next = { ...prev };
-                            delete next[currentTabKey];
-                            return next;
-                          });
-                        }}
-                        className="font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
+                        role="tab"
+                        aria-selected={languageView === "translated"}
+                        onClick={() => setLanguageView("translated")}
+                        className={`pressable inline-flex items-center gap-1.5 rounded-[7px] px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                          languageView === "translated"
+                            ? "bg-surface text-foreground shadow-xs"
+                            : "text-muted hover:text-foreground"
+                        }`}
                       >
-                        Retry
+                        <Languages
+                          size={12}
+                          strokeWidth={1.85}
+                          className={
+                            languageView === "translated"
+                              ? "text-primary"
+                              : "text-muted"
+                          }
+                          aria-hidden="true"
+                        />
+                        <span>AI Translated</span>
                       </button>
-                    </span>
-                  ))}
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={languageView === "original"}
+                        onClick={() => setLanguageView("original")}
+                        className={`pressable rounded-[7px] px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                          languageView === "original"
+                            ? "bg-surface text-foreground shadow-xs"
+                            : "text-muted hover:text-foreground"
+                        }`}
+                      >
+                        Original
+                      </button>
+                    </div>
+                    {languageView === "translated" && providerLabel && (
+                      <span className="rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted ring-1 ring-border/70">
+                        via {providerLabel}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void handleTranslate()}
+                      disabled={
+                        isTranslating ||
+                        Boolean(cooldownEndsAt && cooldownSecondsLeft > 0)
+                      }
+                      className="pressable inline-flex items-center gap-1.5 rounded-[9px] border border-border bg-background px-2.5 py-1.5 text-[12px] font-medium text-foreground transition-colors hover:border-foreground/25 hover:bg-surface disabled:opacity-60"
+                    >
+                      {isTranslating ? (
+                        <Loader2
+                          size={12}
+                          className="animate-spin text-primary"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Languages
+                          size={12}
+                          strokeWidth={1.85}
+                          className="text-primary"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span>
+                        {isTranslating ? "Translating…" : "Translate to English"}
+                      </span>
+                    </button>
+
+                    {!isTranslating &&
+                      translateError &&
+                      (cooldownEndsAt && cooldownSecondsLeft > 0 ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-0.5 text-[11.5px] font-medium text-muted ring-1 ring-border/70">
+                          <span>AI cooling down — try again in</span>
+                          <span className="font-semibold tabular-nums text-foreground">
+                            {cooldownSecondsLeft}s
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-2 text-[12px] text-muted">
+                          <span>{translateError}</span>
+                          <button
+                            type="button"
+                            onClick={() => void handleTranslate()}
+                            className="font-medium text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary"
+                          >
+                            Retry
+                          </button>
+                        </span>
+                      ))}
+                  </>
+                )}
               </div>
             )}
           </div>
