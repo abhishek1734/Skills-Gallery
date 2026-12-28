@@ -301,7 +301,7 @@ function NavContent({
         </div>
 
         {/* Sponsor corner (empty state) matching recent.design reference */}
-        <div className="mt-6 space-y-4">
+        <div className="mt-6 min-h-[172px] shrink-0 space-y-4">
           <div className="space-y-2.5 border-t border-border pt-4">
             <div className="flex items-center gap-2.5">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] border border-dashed border-border bg-surface text-muted">

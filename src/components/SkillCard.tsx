@@ -33,7 +33,7 @@ function getCreatorMeta(skill: SkillWithAuthor): {
     if (match?.[1]) {
       const owner = match[1];
       return {
-        avatarUrl: `https://github.com/${owner}.png?size=80`,
+        avatarUrl: `https://github.com/${owner}.png?size=56`,
         label: owner,
         initial: owner.charAt(0).toUpperCase(),
       };

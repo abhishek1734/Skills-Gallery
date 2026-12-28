@@ -704,7 +704,7 @@ export function GalleryClient({
         <div className="sticky top-[60px] z-30 border-b border-border bg-background/95 backdrop-blur-md lg:top-0 xl:h-16">
           <div className="flex h-full flex-col justify-center gap-2 px-4 py-2.5 sm:px-6 xl:flex-row xl:items-center xl:justify-between xl:py-0">
             <div
-              role="tablist"
+              role="toolbar"
               aria-label={
                 category === "All"
                   ? "Trending and AI agent filters"
@@ -716,8 +716,7 @@ export function GalleryClient({
                 <>
                   <button
                     type="button"
-                    role="tab"
-                    aria-selected={sort === "trending"}
+                    aria-pressed={sort === "trending"}
                     onClick={() => handleSelectSort("trending")}
                     className={`pressable inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                       sort === "trending"
@@ -797,8 +796,7 @@ export function GalleryClient({
                     <button
                       key={slug}
                       type="button"
-                      role="tab"
-                      aria-selected={selected}
+                      aria-pressed={selected}
                       onClick={() => handleSelectSubTag(slug)}
                       className={`pressable shrink-0 rounded-full px-3.5 py-1.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                         selected
@@ -889,7 +887,7 @@ export function GalleryClient({
                       placeholder="Search skills"
                       aria-label="Search skills by title, description, or tags (Ctrl+S for AI smart search)"
                       className={`relative z-[1] h-10 w-full rounded-[10px] border border-border bg-surface/90 pl-9 text-[14px] text-foreground placeholder:text-muted transition-colors hover:border-foreground/15 focus:border-foreground/25 focus:bg-transparent focus:outline-none sm:h-auto sm:py-1.5 ${
-                        query ? "pr-9" : "pr-4 sm:pr-16"
+                        query ? "pr-9" : "pr-4 sm:pr-[70px]"
                       } ${suggestion ? "!bg-transparent" : ""}`}
                     />
                     {!query ? (
@@ -897,7 +895,7 @@ export function GalleryClient({
                         type="button"
                         onClick={() => setCommandOpen(true)}
                         title="Open command search (Ctrl+S)"
-                        className="absolute top-1/2 right-2 z-10 hidden -translate-y-1/2 items-center rounded-[6px] border border-border bg-background px-1.5 py-0.5 font-sans text-[11px] font-medium text-muted hover:text-foreground sm:inline-flex"
+                        className="absolute top-1/2 right-1.5 z-10 hidden min-h-[26px] -translate-y-1/2 items-center rounded-[6px] border border-border bg-background px-2 py-0.5 font-sans text-[11px] font-medium text-muted hover:text-foreground sm:inline-flex"
                       >
                         Ctrl+S
                       </button>

@@ -120,7 +120,7 @@ export function DetailSkeleton() {
             {/* Cover preview frame */}
             <Skeleton className="h-[220px] w-full rounded-[12px] border border-border/50 sm:h-[300px] lg:h-[340px]" />
 
-            <div className="space-y-8 px-2 sm:px-4 lg:px-6">
+            <div className="mx-auto w-full max-w-[74ch] space-y-8 px-2 text-left sm:px-4 lg:px-6">
               {/* Installation bar skeleton */}
               <div className="space-y-3">
                 <div className="flex items-center gap-2">

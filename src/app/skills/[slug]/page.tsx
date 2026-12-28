@@ -338,7 +338,7 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
               </div>
             </div>
 
-            <div className="space-y-8 px-2 sm:px-4 lg:px-6">
+            <div className="mx-auto w-full max-w-[74ch] space-y-8 px-2 text-left sm:px-4 lg:px-6">
               {/* Quick summary (3–4 lines max, plain-English AI summary with fallback) */}
               {quickSummary.text && (
                 <section aria-labelledby="quick-summary-heading" className="max-w-[66ch]">
