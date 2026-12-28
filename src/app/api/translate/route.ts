@@ -1,10 +1,10 @@
 import { createHash } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  callGeminiOnly,
-  getGeminiCooldownRemainingMs,
-  getGeminiStatus,
-  isGeminiAvailable,
+  callAiWithFallback,
+  getAiProvidersStatus,
+  getNextCooldownRemainingMs,
+  hasAnyAiProvider,
 } from "@/lib/ai-fallback";
 import { detectNonEnglish, type TranslatableSection } from "@/lib/translate";
 
@@ -12,7 +12,9 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 160;
 const MAX_SECTIONS = 16;
 const MAX_SECTION_CHARS = 3000;
-const MAX_BATCH_CHARS = 9000;
+// Fit a whole SKILL.md into 1 single fast API call (fewer tokens & faster than multi-batch)
+const MAX_BATCH_CHARS = 12000;
+const TRANSLATE_TIMEOUT_MS = 5000;
 
 interface CacheEntry {
   sections: TranslatableSection[];
@@ -24,7 +26,7 @@ const translationCache = new Map<string, CacheEntry>();
 
 function makeCacheKey(sections: TranslatableSection[]): string {
   const hash = createHash("sha256");
-  hash.update(`gemini:${JSON.stringify(sections)}`);
+  hash.update(JSON.stringify(sections));
   return hash.digest("hex");
 }
 
@@ -138,18 +140,20 @@ async function translateBatch(batch: BatchItem[]): Promise<{
   provider?: string;
   results: Map<number, TranslatableSection>;
 }> {
-  const response = await callGeminiOnly({
+  // Ordered by speed: Groq (fastest LPU) -> Gemini (Flash-Lite) -> OpenRouter (free)
+  // Single attempt per provider (no parallel racing) so usage stays minimal
+  const response = await callAiWithFallback({
+    temperature: 0.1,
     maxTokens: 4096,
-    timeoutMs: 14000,
+    timeoutMs: TRANSLATE_TIMEOUT_MS,
     messages: [
       {
         role: "system",
         content:
-          "You are a precise technical translator. Translate all non-English text into clear, natural English.\n" +
-          "Keep every marker like [[[H0]]] and [[[B0]]] EXACTLY as given, in the exact same order.\n" +
-          "Preserve all Markdown formatting (lists, bold, tables, blockquotes, links, inline code, fenced code blocks).\n" +
-          "NEVER translate URLs, file paths, repo names, CLI commands, flags, or code inside backticks/fences.\n" +
-          "Output only the translated text with its markers — no extra commentary.",
+          "Translate all non-English text into concise, natural English.\n" +
+          "Keep every marker like [[[H0]]] and [[[B0]]] EXACTLY as given, in order.\n" +
+          "Preserve Markdown formatting, URLs, file paths, repo names, CLI commands, flags, and code.\n" +
+          "Output ONLY the translated text with its markers.",
       },
       {
         role: "user",
@@ -221,25 +225,25 @@ export async function POST(request: NextRequest) {
   if (toTranslate.length === 0) {
     return NextResponse.json({
       sections: sanitized,
-      provider: "gemini",
+      provider: "groq",
       cached: false,
     });
   }
 
-  if (!isGeminiAvailable()) {
-    const cooldownMs = getGeminiCooldownRemainingMs();
+  if (!hasAnyAiProvider()) {
+    const cooldownMs = getNextCooldownRemainingMs();
     const retryAfterSeconds = Math.ceil(cooldownMs / 1000);
-    const providers = getGeminiStatus();
-    const configured = providers[0]?.configured ?? false;
-    const message = !configured
-      ? "GEMINI_API_KEY is not configured. Showing original text."
+    const providers = getAiProvidersStatus();
+    const anyConfigured = providers.some((p) => p.configured);
+    const message = !anyConfigured
+      ? "No AI keys configured yet. Showing original text."
       : retryAfterSeconds > 0
-        ? `Gemini free tier is cooling down (${retryAfterSeconds}s left). Showing original text.`
-        : "Gemini daily free translation limit reached. Resets at 00:00 UTC.";
+        ? `Free AI providers are cooling down (${retryAfterSeconds}s left). Showing original text.`
+        : "Daily free AI limit reached across all providers. Resets at 00:00 UTC.";
     return NextResponse.json(
       {
         error: message,
-        reason: !configured
+        reason: !anyConfigured
           ? "unconfigured"
           : retryAfterSeconds > 0
             ? "cooldown"
@@ -254,11 +258,13 @@ export async function POST(request: NextRequest) {
   const batches = buildBatches(toTranslate);
   const translatedSections = sanitized.map((s) => ({ ...s }));
   let anySucceeded = false;
+  let lastProvider: string | undefined;
 
   for (const batch of batches) {
     const res = await translateBatch(batch);
     if (res.ok) {
       anySucceeded = true;
+      lastProvider = res.provider ?? lastProvider;
       for (const [idx, translated] of res.results.entries()) {
         translatedSections[idx] = translated;
       }
@@ -266,26 +272,26 @@ export async function POST(request: NextRequest) {
   }
 
   if (!anySucceeded) {
-    const cooldownMs = getGeminiCooldownRemainingMs();
+    const cooldownMs = getNextCooldownRemainingMs();
     const retryAfterSeconds = Math.ceil(cooldownMs / 1000);
     return NextResponse.json(
       {
         error:
           retryAfterSeconds > 0
-            ? `Gemini free tier is cooling down (${retryAfterSeconds}s left). Showing original text.`
-            : "Gemini could not translate right now. Showing original text.",
+            ? `Free AI providers are cooling down (${retryAfterSeconds}s left). Showing original text.`
+            : "Could not translate right now. Showing original text.",
         reason: retryAfterSeconds > 0 ? "cooldown" : "provider_error",
         ...(retryAfterSeconds > 0 ? { retryAfterSeconds } : {}),
-        providers: getGeminiStatus(),
+        providers: getAiProvidersStatus(),
       },
       { status: retryAfterSeconds > 0 ? 429 : 502 }
     );
   }
 
-  setCachedTranslation(cacheKey, translatedSections, "gemini");
+  setCachedTranslation(cacheKey, translatedSections, lastProvider ?? "groq");
   return NextResponse.json({
     sections: translatedSections,
-    provider: "gemini",
+    provider: lastProvider ?? "groq",
     cached: false,
   });
 }

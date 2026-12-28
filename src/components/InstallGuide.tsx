@@ -1319,7 +1319,7 @@ export function InstallGuide({ guide, skillDoc }: InstallGuideProps) {
                       translateError &&
                       (cooldownEndsAt && cooldownSecondsLeft > 0 ? (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-0.5 text-[11.5px] font-medium text-muted ring-1 ring-border/70">
-                          <span>Gemini cooling down — try again in</span>
+                          <span>AI cooling down — try again in</span>
                           <span className="font-semibold tabular-nums text-foreground">
                             {cooldownSecondsLeft}s
                           </span>

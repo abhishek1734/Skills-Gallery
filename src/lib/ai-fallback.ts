@@ -204,7 +204,7 @@ async function callOpenAiCompatible(
       providerStates[id].lastStatus = res.status;
       providerStates[id].lastError = errBody.slice(0, 120) || `http_${res.status}`;
       console.error(`[ai-fallback] ${id} error:`, res.status, errBody.slice(0, 240));
-      if (res.status >= 500) markCooldown(id, 5 * 60 * 1000);
+      if (res.status >= 500) markCooldown(id, 15 * 1000);
       return { text: null, status: res.status };
     }
 
@@ -327,24 +327,39 @@ export async function callAiWithFallback(
     // Reserve slot before calling so concurrent requests respect daily caps
     providerStates[id].calls += 1;
 
-    const result =
-      id === "gemini"
-        ? await callGemini(apiKey, req)
-        : id === "groq"
-          ? await callOpenAiCompatible("groq", GROQ_ENDPOINT, GROQ_MODEL, apiKey, req)
-          : await callOpenAiCompatible(
-              "openrouter",
-              OPENROUTER_ENDPOINT,
-              OPENROUTER_MODEL,
-              apiKey,
-              req,
-              {
-                "HTTP-Referer":
-                  process.env.NEXT_PUBLIC_SITE_URL ||
-                  "https://skillsgallery.vercel.app",
-                "X-Title": "Skills Gallery",
-              }
-            );
+    let result: { text: string | null; status: number };
+    if (id === "gemini") {
+      result = await callGemini(apiKey, req, GEMINI_MODEL);
+      if (!result.text && (result.status === 429 || result.status >= 500)) {
+        result = await callGemini(apiKey, req, GEMINI_FALLBACK_MODEL);
+      }
+      if (!result.text) {
+        if (result.status === 429) markCooldown("gemini", COOLDOWN_MS);
+        else if (result.status >= 500) markCooldown("gemini", 15 * 1000);
+      }
+    } else if (id === "groq") {
+      result = await callOpenAiCompatible(
+        "groq",
+        GROQ_ENDPOINT,
+        GROQ_MODEL,
+        apiKey,
+        req
+      );
+    } else {
+      result = await callOpenAiCompatible(
+        "openrouter",
+        OPENROUTER_ENDPOINT,
+        OPENROUTER_MODEL,
+        apiKey,
+        req,
+        {
+          "HTTP-Referer":
+            process.env.NEXT_PUBLIC_SITE_URL ||
+            "https://skillsgallery.vercel.app",
+          "X-Title": "Skills Gallery",
+        }
+      );
+    }
 
     if (result.text) {
       return { text: result.text, provider: id };
