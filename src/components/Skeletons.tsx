@@ -117,9 +117,9 @@ export function DetailSkeleton() {
         {/* Center content skeleton */}
         <div className="order-2 space-y-8 lg:order-1">
           {/* Cover preview frame */}
-          <Skeleton className="h-[220px] w-full rounded-[12px] border border-border/50 sm:h-[300px] lg:h-[340px]" />
+          <Skeleton className="h-[200px] w-full rounded-[12px] border border-border/50 sm:h-[250px] lg:h-[280px]" />
 
-          <div className="mx-auto w-full max-w-[920px] space-y-8 px-4 text-left sm:px-8 lg:px-12">
+          <div className="mx-auto w-full max-w-[920px] space-y-8 px-4 pt-3 text-left sm:px-8 sm:pt-4 lg:px-12 lg:pt-6">
             {/* Quick summary skeleton (3 lines, max-w-[75ch]) */}
             <div className="max-w-[75ch] space-y-2.5">
               <Skeleton className="h-5 w-32" />

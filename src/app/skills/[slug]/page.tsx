@@ -296,8 +296,8 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
             <div
               className={`relative w-full overflow-hidden rounded-[12px] border border-border/50 bg-surface ${
                 skill.preview_type !== "video" && detailCoverUrl
-                  ? "max-h-[220px] sm:max-h-[300px] lg:max-h-[340px]"
-                  : "h-[220px] sm:h-[300px] lg:h-[340px]"
+                  ? "max-h-[200px] sm:max-h-[250px] lg:max-h-[280px]"
+                  : "h-[200px] sm:h-[250px] lg:h-[280px]"
               }`}
             >
               {skill.preview_type === "video" && skill.preview_url ? (
@@ -338,7 +338,7 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
               </div>
             </div>
 
-            <div className="mx-auto w-full max-w-[920px] space-y-8 px-4 text-left sm:px-8 lg:px-12">
+            <div className="mx-auto w-full max-w-[920px] space-y-8 px-4 pt-3 text-left sm:px-8 sm:pt-4 lg:px-12 lg:pt-6">
               {/* Quick summary (3–4 lines max, plain-English AI summary with fallback) */}
               {quickSummary.text && (
                 <section aria-labelledby="quick-summary-heading" className="max-w-[75ch]">
