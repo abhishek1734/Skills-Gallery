@@ -36,25 +36,3 @@ export function hasNonEnglishSections(sections: TranslatableSection[]): boolean 
     .slice(0, 6000);
   return detectNonEnglish(combined);
 }
-
-/**
- * Best-effort script detection returning a MyMemory-compatible ISO source
- * language code (e.g. "zh-CN", "ja", "ko", "ru", "ar", "hi").
- */
-export function detectSourceLanguage(text: string): string {
-  const sample = text
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/https?:\/\/\S+/g, " ");
-
-  if (/[\u3040-\u30FF]/.test(sample)) return "ja";
-  if (/[\uAC00-\uD7AF]/.test(sample)) return "ko";
-  if (/[\u3400-\u4DBF\u4E00-\u9FFF]/.test(sample)) return "zh-CN";
-  if (/[\u0400-\u04FF]/.test(sample)) return "ru";
-  if (/[\u0600-\u06FF]/.test(sample)) return "ar";
-  if (/[\u0900-\u097F]/.test(sample)) return "hi";
-  if (/[\u0E00-\u0E7F]/.test(sample)) return "th";
-  if (/[\u0590-\u05FF]/.test(sample)) return "he";
-  if (/[\u0370-\u03FF]/.test(sample)) return "el";
-  if (/[\u0B80-\u0BFF]/.test(sample)) return "ta";
-  return "zh-CN";
-}
