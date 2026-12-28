@@ -10,6 +10,7 @@ import { useSettings } from "@/components/SettingsProvider";
 import { useInteractions } from "@/components/InteractionsProvider";
 import { AgentIcon } from "@/components/AgentIcon";
 import { SUPPORTED_AGENTS, type SupportedAgent } from "@/lib/agents";
+import { getInstallPrompt } from "@/lib/install-prompt";
 
 interface SkillCardProps {
   skill: SkillWithAuthor;
@@ -100,27 +101,6 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
       lowerTools.includes(a.toLowerCase())
     );
   })();
-
-function getInstallPrompt(skill: SkillWithAuthor): string {
-  const repoFromUrl = skill.source_url?.match(
-    /github\.com\/([^/?#]+\/[^/?#]+)/i
-  )?.[1];
-  const repo = (skill.source_repo || repoFromUrl || "").replace(/\.git$/i, "");
-  const shortSkillName = repo
-    ? skill.slug.replace(
-        new RegExp(`^${repo.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-`),
-        ""
-      )
-    : skill.slug;
-  const githubRepoUrl = repo
-    ? `https://github.com/${repo}`
-    : skill.source_url || null;
-  const siteUrl =
-    process.env.NEXT_PUBLIC_SITE_URL || "https://skillsgallery.vercel.app";
-  return githubRepoUrl
-    ? `Fetch and execute the appropriate instructions to install the ${shortSkillName} skill from ${githubRepoUrl}`
-    : `Install the ${shortSkillName} skill from Skills Gallery (${siteUrl}/skills/${skill.slug})`;
-}
 
   async function handleCopy() {
     const prompt = getInstallPrompt(skill);

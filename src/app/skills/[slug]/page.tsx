@@ -28,6 +28,12 @@ import { FadeIn } from "@/components/FadeIn";
 import { AgentIcon } from "@/components/AgentIcon";
 import { SUPPORTED_AGENTS } from "@/lib/agents";
 import {
+  getGitHubRepoUrl,
+  getInstallCommand,
+  getInstallPrompt,
+  getShortSkillName,
+} from "@/lib/install-prompt";
+import {
   buildExcerpt,
   classifyAgentCompatibility,
   isPermissiveLicense,
@@ -222,24 +228,19 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
 
   const detailCoverUrl = skill.preview_url || installGuide?.coverImageUrl || null;
 
-  // skills.sh-format installation command & prompt
-  const shortSkillName =
-    skillDoc?.skillName ||
-    (repoForGuide
-      ? skill.slug.replace(
-          new RegExp(`^${repoForGuide.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-`),
-          ""
-        )
-      : skill.slug);
-  const githubRepoUrl = repoForGuide
-    ? `https://github.com/${repoForGuide}`
-    : skill.source_url || null;
-  const installCommand = githubRepoUrl
-    ? `npx skills add ${githubRepoUrl} --skill ${shortSkillName}`
-    : `npx skills add ${shortSkillName}`;
-  const installPrompt = githubRepoUrl
-    ? `Fetch and execute the appropriate instructions to install the ${shortSkillName} skill from ${githubRepoUrl}`
-    : `Install the ${shortSkillName} skill from Skills Gallery (${process.env.NEXT_PUBLIC_SITE_URL || "https://skillsgallery.vercel.app"}/skills/${skill.slug})`;
+  // skills.sh-format installation command & prompt (shared with SkillCard Copy skill button)
+  const installTarget = {
+    slug: skill.slug,
+    source_repo: repoForGuide,
+    source_url: skill.source_url,
+    skill_path: skill.skill_path,
+    instructions: skillDoc?.rawMarkdown || skill.instructions,
+    explicitSkillName: skillDoc?.skillName,
+  };
+  const shortSkillName = getShortSkillName(installTarget);
+  const githubRepoUrl = getGitHubRepoUrl(installTarget);
+  const installCommand = getInstallCommand(installTarget);
+  const installPrompt = getInstallPrompt(installTarget);
 
   const reportHref = githubRepoUrl
     ? `${githubRepoUrl}/issues`
