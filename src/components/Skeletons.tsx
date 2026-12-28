@@ -109,75 +109,105 @@ export function DetailSkeleton() {
     <div
       aria-label="Loading skill details"
       aria-busy="true"
-      className="min-h-screen bg-background lg:pl-[268px]"
+      className="px-4 py-6 sm:px-6 lg:py-8 lg:pl-[30px] lg:pr-16"
     >
-      <div className="px-4 py-6 sm:px-6 lg:py-8 lg:pl-[30px] lg:pr-16">
-        <Skeleton className="h-5 w-32 rounded-full" />
+      <Skeleton className="h-5 w-32 rounded-full" />
 
-        <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_314px] lg:gap-[30px] xl:grid-cols-[minmax(0,1fr)_330px]">
-          {/* Center content skeleton */}
-          <div className="order-2 space-y-8 lg:order-1">
-            {/* Cover preview frame */}
-            <Skeleton className="h-[220px] w-full rounded-[12px] border border-border/50 sm:h-[300px] lg:h-[340px]" />
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_314px] lg:gap-[30px] xl:grid-cols-[minmax(0,1fr)_330px]">
+        {/* Center content skeleton */}
+        <div className="order-2 space-y-8 lg:order-1">
+          {/* Cover preview frame */}
+          <Skeleton className="h-[220px] w-full rounded-[12px] border border-border/50 sm:h-[300px] lg:h-[340px]" />
 
-            <div className="mx-auto w-full max-w-[920px] space-y-8 px-4 text-left sm:px-8 lg:px-12">
-              {/* Installation bar skeleton */}
-              <div className="space-y-3">
-                <div className="flex items-center gap-2">
+          <div className="mx-auto w-full max-w-[920px] space-y-8 px-4 text-left sm:px-8 lg:px-12">
+            {/* Quick summary skeleton (3 lines, max-w-[75ch]) */}
+            <div className="max-w-[75ch] space-y-2.5">
+              <Skeleton className="h-5 w-32" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-11/12" />
+              <Skeleton className="h-4 w-3/4" />
+            </div>
+
+            {/* Installation bar skeleton (label left, Command | Prompt tabs right) */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <Skeleton className="h-4 w-28" />
+                <div className="flex items-center gap-1 rounded-[10px] border border-border bg-surface p-0.5">
                   <Skeleton className="h-7 w-24 rounded-[8px]" />
                   <Skeleton className="h-7 w-20 rounded-[8px]" />
                 </div>
-                <Skeleton className="h-12 w-full rounded-[10px]" />
               </div>
+              <Skeleton className="h-12 w-full rounded-[10px]" />
+            </div>
 
-              {/* Borderless When to use bullet list skeleton */}
-              <div className="space-y-3.5 border-t border-border/70 pt-6">
-                <Skeleton className="h-5 w-44" />
-                <div className="space-y-2.5">
-                  <Skeleton className="h-4 w-4/5 max-w-[60ch]" />
-                  <Skeleton className="h-4 w-3/4 max-w-[56ch]" />
-                  <Skeleton className="h-4 w-5/6 max-w-[64ch]" />
-                </div>
+            {/* Borderless When to use bullet list skeleton */}
+            <div className="space-y-3.5 border-t border-border/70 pt-6">
+              <Skeleton className="h-5 w-44" />
+              <div className="max-w-[66ch] space-y-2.5">
+                <Skeleton className="h-4 w-11/12" />
+                <Skeleton className="h-4 w-5/6" />
+                <Skeleton className="h-4 w-4/5" />
               </div>
+            </div>
 
-              {/* Borderless SKILL.md / README content skeleton */}
-              <div className="space-y-5 border-t border-border/70 pt-6">
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-4">
-                  <Skeleton className="h-8 w-40 rounded-[9px]" />
-                  <Skeleton className="h-4 w-48" />
-                </div>
-                <div className="space-y-3">
-                  <Skeleton className="h-5 w-36" />
-                  <Skeleton className="h-4 w-full max-w-[68ch]" />
-                  <Skeleton className="h-4 w-11/12 max-w-[64ch]" />
-                  <Skeleton className="h-24 w-full max-w-[74ch] rounded-[10px]" />
-                </div>
+            {/* Borderless SKILL.md / README content skeleton */}
+            <div className="space-y-5 border-t border-border/70 pt-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 pb-4">
+                <Skeleton className="h-8 w-44 rounded-[9px]" />
+                <Skeleton className="h-4 w-52" />
+              </div>
+              <div className="space-y-3">
+                <Skeleton className="h-5 w-36" />
+                <Skeleton className="h-4 w-full max-w-[66ch]" />
+                <Skeleton className="h-4 w-11/12 max-w-[66ch]" />
+                <Skeleton className="h-24 w-full rounded-[10px]" />
               </div>
             </div>
           </div>
+        </div>
 
-          {/* Right sidebar skeleton */}
-          <aside className="order-1 space-y-5 lg:order-2">
+        {/* Right sidebar skeleton */}
+        <aside className="order-1 space-y-5 lg:order-2">
+          <div className="space-y-2.5">
             <Skeleton className="h-6 w-20 rounded-full" />
             <Skeleton className="h-8 w-4/5" />
-            <div className="space-y-2">
+            <div className="space-y-2 pt-1">
               <Skeleton className="h-4 w-full" />
               <Skeleton className="h-4 w-5/6" />
             </div>
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <Skeleton className="h-11 w-full rounded-[12px]" />
-              <Skeleton className="h-11 w-full rounded-[12px]" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <Skeleton className="h-11 w-full rounded-[12px]" />
+            <Skeleton className="h-11 w-full rounded-[12px]" />
+          </div>
+
+          {/* Quick stats card skeleton */}
+          <div className="space-y-3.5 rounded-[12px] border border-border bg-background p-5">
+            <div className="flex items-center justify-between gap-2 pb-1">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-3 w-28" />
             </div>
-            <div className="space-y-3.5 border-t border-border pt-5">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="flex items-center justify-between gap-4">
-                  <Skeleton className="h-3.5 w-20" />
-                  <Skeleton className="h-4 w-24" />
-                </div>
-              ))}
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="flex items-center justify-between gap-4">
+                <Skeleton className="h-3.5 w-20" />
+                <Skeleton className="h-4 w-24" />
+              </div>
+            ))}
+          </div>
+
+          {/* Author card skeleton */}
+          <div className="space-y-3 rounded-[12px] border border-border bg-background p-5">
+            <Skeleton className="h-3.5 w-16" />
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
+              <div className="space-y-1.5">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-3 w-20" />
+              </div>
             </div>
-          </aside>
-        </div>
+          </div>
+        </aside>
       </div>
     </div>
   );
