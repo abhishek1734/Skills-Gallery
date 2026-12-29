@@ -396,7 +396,7 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
                   >
                     Quick summary
                   </h2>
-                  <p className="mt-2 line-clamp-4 text-[15px] leading-[1.5] text-foreground/90 md:text-[16px]">
+                  <p className="mt-2 text-[15px] leading-[1.5] text-foreground/90 md:text-[16px]">
                     {quickSummary.text}
                   </p>
                 </section>
