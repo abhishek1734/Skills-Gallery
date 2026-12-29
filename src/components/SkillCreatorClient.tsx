@@ -481,7 +481,11 @@ export function SkillCreatorClient() {
       return;
     }
 
-    const cleanDesc = manualDesc.trim().replace(/[<>]/g, "").replace(/"/g, "'");
+    const cleanDesc = manualDesc
+      .replace(/[<>]/g, "")
+      .replace(/"/g, "'")
+      .replace(/\s+/g, " ")
+      .trim();
     if (cleanDesc.length < 15) {
       setError("Write a short description (at least 15 characters) explaining what the skill does.");
       return;
@@ -489,7 +493,7 @@ export function SkillCreatorClient() {
 
     const triggersList = manualTriggers
       .split(",")
-      .map((t) => t.trim().replace(/[<>"]/g, ""))
+      .map((t) => t.replace(/[<>"]/g, "").replace(/\s+/g, " ").trim())
       .filter(Boolean)
       .slice(0, 8);
 
