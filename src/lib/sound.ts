@@ -7,6 +7,8 @@ const SOUND_STORAGE_KEY = "sg-sound-enabled";
 let audioCtx: AudioContext | null = null;
 let noiseBuffer: AudioBuffer | null = null;
 let lastClickAt = 0;
+let lastCopyAt = 0;
+let suppressCloseUntil = 0;
 
 function getContext(): AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -38,8 +40,14 @@ function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
   return buffer;
 }
 
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 export function isSoundEnabled(): boolean {
   if (typeof window === "undefined") return false;
+  if (prefersReducedMotion()) return false;
   try {
     const saved = window.localStorage.getItem(SOUND_STORAGE_KEY);
     // Enabled by default; users can mute anytime from Settings
@@ -58,6 +66,38 @@ export function setSoundEnabledStorage(enabled: boolean) {
   }
 }
 
+/** Suppresses the automatic menu close cue right after selecting an item or navigating. */
+export function markMenuSelecting(cooldownMs = 300) {
+  suppressCloseUntil = performance.now() + cooldownMs;
+}
+
+function playTone(
+  ctx: AudioContext,
+  freqStart: number,
+  freqEnd: number,
+  durationSec: number,
+  peakGain: number,
+  type: OscillatorType = "sine",
+  delaySec = 0
+) {
+  const t = ctx.currentTime + delaySec;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freqStart, t);
+  if (freqEnd !== freqStart) {
+    osc.frequency.exponentialRampToValueAtTime(freqEnd, t + durationSec);
+  }
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.linearRampToValueAtTime(peakGain, t + Math.min(0.008, durationSec * 0.25));
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + durationSec);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(t);
+  osc.stop(t + durationSec + 0.01);
+}
+
 /**
  * Subtle tactile hardware-like click (soft sine pop + micro filtered noise transient).
  */
@@ -72,21 +112,7 @@ export function playClickSound() {
 
   const t = ctx.currentTime;
 
-  // Low-mid soft tap body
-  const osc = ctx.createOscillator();
-  const oscGain = ctx.createGain();
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(660, t);
-  osc.frequency.exponentialRampToValueAtTime(185, t + 0.024);
-
-  oscGain.gain.setValueAtTime(0.0001, t);
-  oscGain.gain.linearRampToValueAtTime(0.085, t + 0.002);
-  oscGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
-
-  osc.connect(oscGain);
-  oscGain.connect(ctx.destination);
-  osc.start(t);
-  osc.stop(t + 0.03);
+  playTone(ctx, 660, 185, 0.028, 0.08, "sine");
 
   // Tiny crisp surface tick
   const noise = ctx.createBufferSource();
@@ -98,7 +124,7 @@ export function playClickSound() {
 
   const noiseGain = ctx.createGain();
   noiseGain.gain.setValueAtTime(0.0001, t);
-  noiseGain.gain.linearRampToValueAtTime(0.032, t + 0.0015);
+  noiseGain.gain.linearRampToValueAtTime(0.028, t + 0.0015);
   noiseGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.009);
 
   noise.connect(filter);
@@ -109,6 +135,81 @@ export function playClickSound() {
 }
 
 /**
+ * Crisp neutral tick for selecting tabs, filter pills, and dropdown menu items.
+ */
+export function playSelectSound() {
+  if (!isSoundEnabled()) return;
+  const ctx = getContext();
+  if (!ctx || ctx.state !== "running") return;
+
+  playTone(ctx, 520, 660, 0.045, 0.055, "sine");
+  playTone(ctx, 1040, 1280, 0.032, 0.018, "triangle", 0.004);
+}
+
+/**
+ * Light upward double-blip confirming a clipboard copy.
+ */
+export function playCopySound() {
+  if (!isSoundEnabled()) return;
+  const nowMs = performance.now();
+  if (nowMs - lastCopyAt < 180) return;
+  lastCopyAt = nowMs;
+
+  const ctx = getContext();
+  if (!ctx || ctx.state !== "running") return;
+
+  playTone(ctx, 587, 740, 0.055, 0.06, "sine", 0);
+  playTone(ctx, 880, 1175, 0.075, 0.05, "triangle", 0.045);
+}
+
+/**
+ * Warm ascending two-note pluck for saving or liking a skill.
+ */
+export function playSaveSound() {
+  if (!isSoundEnabled()) return;
+  const ctx = getContext();
+  if (!ctx || ctx.state !== "running") return;
+
+  playTone(ctx, 440, 523, 0.08, 0.065, "sine", 0);
+  playTone(ctx, 659, 784, 0.11, 0.05, "triangle", 0.055);
+}
+
+/**
+ * Quiet descending pluck for removing a save or like.
+ */
+export function playUnsaveSound() {
+  if (!isSoundEnabled()) return;
+  const ctx = getContext();
+  if (!ctx || ctx.state !== "running") return;
+
+  playTone(ctx, 520, 310, 0.085, 0.055, "sine", 0);
+}
+
+/**
+ * Gentle airy chime for positive feedback toasts.
+ */
+export function playSuccessSound() {
+  if (!isSoundEnabled()) return;
+  const ctx = getContext();
+  if (!ctx || ctx.state !== "running") return;
+
+  playTone(ctx, 523, 659, 0.09, 0.055, "sine", 0);
+  playTone(ctx, 784, 1047, 0.14, 0.04, "sine", 0.06);
+}
+
+/**
+ * Muted low double-thud for error notifications.
+ */
+export function playErrorSound() {
+  if (!isSoundEnabled()) return;
+  const ctx = getContext();
+  if (!ctx || ctx.state !== "running") return;
+
+  playTone(ctx, 210, 155, 0.09, 0.07, "triangle", 0);
+  playTone(ctx, 175, 125, 0.11, 0.06, "triangle", 0.095);
+}
+
+/**
  * Light, airy upward blip for menus, popovers, and dialogs opening.
  */
 export function playMenuOpenSound() {
@@ -116,37 +217,8 @@ export function playMenuOpenSound() {
   const ctx = getContext();
   if (!ctx || ctx.state !== "running") return;
 
-  const t = ctx.currentTime;
-
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(290, t);
-  osc.frequency.exponentialRampToValueAtTime(540, t + 0.072);
-
-  gain.gain.setValueAtTime(0.0001, t);
-  gain.gain.linearRampToValueAtTime(0.075, t + 0.008);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.088);
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(t);
-  osc.stop(t + 0.095);
-
-  const overtone = ctx.createOscillator();
-  const overGain = ctx.createGain();
-  overtone.type = "triangle";
-  overtone.frequency.setValueAtTime(580, t);
-  overtone.frequency.exponentialRampToValueAtTime(940, t + 0.05);
-
-  overGain.gain.setValueAtTime(0.0001, t);
-  overGain.gain.linearRampToValueAtTime(0.022, t + 0.005);
-  overGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
-
-  overtone.connect(overGain);
-  overGain.connect(ctx.destination);
-  overtone.start(t);
-  overtone.stop(t + 0.065);
+  playTone(ctx, 290, 540, 0.088, 0.07, "sine", 0);
+  playTone(ctx, 580, 940, 0.06, 0.02, "triangle", 0);
 }
 
 /**
@@ -154,29 +226,16 @@ export function playMenuOpenSound() {
  */
 export function playMenuCloseSound() {
   if (!isSoundEnabled()) return;
+  if (performance.now() < suppressCloseUntil) return;
   const ctx = getContext();
   if (!ctx || ctx.state !== "running") return;
 
-  const t = ctx.currentTime;
-
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(420, t);
-  osc.frequency.exponentialRampToValueAtTime(195, t + 0.062);
-
-  gain.gain.setValueAtTime(0.0001, t);
-  gain.gain.linearRampToValueAtTime(0.058, t + 0.006);
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.074);
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(t);
-  osc.stop(t + 0.08);
+  playTone(ctx, 420, 195, 0.074, 0.055, "sine", 0);
 }
 
 /**
- * Plays menu open/close cues whenever a boolean open state transitions.
+ * Plays menu open/close cues whenever a boolean open state transitions,
+ * with a 16ms frame-sync delay so selection/navigation sounds win cleanly.
  */
 export function useMenuSound(open: boolean) {
   const prevOpenRef = useRef(open);
@@ -185,10 +244,13 @@ export function useMenuSound(open: boolean) {
     const prev = prevOpenRef.current;
     prevOpenRef.current = open;
     if (prev === open) return;
-    if (open) {
-      playMenuOpenSound();
-    } else {
-      playMenuCloseSound();
-    }
+    const timer = window.setTimeout(() => {
+      if (open) {
+        playMenuOpenSound();
+      } else {
+        playMenuCloseSound();
+      }
+    }, 16);
+    return () => window.clearTimeout(timer);
   }, [open]);
 }

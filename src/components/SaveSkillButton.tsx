@@ -4,6 +4,7 @@ import { Bookmark, Heart } from "lucide-react";
 import { useState } from "react";
 import { useInteractions } from "@/components/InteractionsProvider";
 import { useToast } from "@/components/ToastProvider";
+import { playSaveSound, playUnsaveSound } from "@/lib/sound";
 
 interface SaveSkillButtonProps {
   skillId: string;
@@ -30,9 +31,11 @@ export function SaveSkillButton({
     const wasLiked = liked;
     const res = await toggleLike(skillId, displayLikes);
     if (res.ok) {
+      if (wasLiked) playUnsaveSound();
+      else playSaveSound();
       showToast(
         wasLiked ? `Removed like from "${title}".` : `Liked "${title}".`,
-        wasLiked ? "info" : "success"
+        "info"
       );
     } else if (res.error) {
       setError(res.error);
@@ -45,11 +48,13 @@ export function SaveSkillButton({
     setError(null);
     const res = await toggleSave(skillId);
     if (res.ok) {
+      if (res.saved) playSaveSound();
+      else playUnsaveSound();
       showToast(
         res.saved
           ? `Saved "${title}" to Library.`
           : `Removed "${title}" from Saved.`,
-        res.saved ? "success" : "info"
+        "info"
       );
     } else if (res.error) {
       setError(res.error);
@@ -62,6 +67,7 @@ export function SaveSkillButton({
     <div className="relative inline-flex items-center gap-1.5">
       <button
         type="button"
+        data-no-sound
         onClick={() => void handleLike()}
         aria-label={liked ? `Unlike ${title}` : `Like ${title}`}
         aria-pressed={liked}
@@ -82,6 +88,7 @@ export function SaveSkillButton({
 
       <button
         type="button"
+        data-no-sound
         onClick={() => void handleSave()}
         aria-label={saved ? `Remove ${title} from saved` : `Save ${title}`}
         aria-pressed={saved}

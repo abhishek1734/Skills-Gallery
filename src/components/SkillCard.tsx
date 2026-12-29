@@ -11,6 +11,7 @@ import { useInteractions } from "@/components/InteractionsProvider";
 import { AgentIcon } from "@/components/AgentIcon";
 import { SUPPORTED_AGENTS, type SupportedAgent } from "@/lib/agents";
 import { getInstallPrompt } from "@/lib/install-prompt";
+import { playCopySound, playSaveSound, playUnsaveSound } from "@/lib/sound";
 
 interface SkillCardProps {
   skill: SkillWithAuthor;
@@ -107,6 +108,7 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
     const ok = await copyText(prompt);
     if (ok) {
       setCopied(true);
+      playCopySound();
       onNotice?.(`Copied install prompt for "${skill.title}".`);
       window.setTimeout(() => setCopied(false), 1800);
     } else {
@@ -115,8 +117,12 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
   }
 
   async function handleLike() {
+    const wasLiked = liked;
     const res = await toggleLike(skill.id, displayLikes);
-    if (!res.ok && res.error) {
+    if (res.ok) {
+      if (wasLiked) playUnsaveSound();
+      else playSaveSound();
+    } else if (res.error) {
       onNotice?.(res.error);
     }
   }
@@ -124,6 +130,8 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
   async function handleSave() {
     const res = await toggleSave(skill.id);
     if (res.ok) {
+      if (res.saved) playSaveSound();
+      else playUnsaveSound();
       onNotice?.(
         res.saved ? `Saved "${skill.title}".` : `Removed "${skill.title}" from Saved.`
       );
@@ -235,6 +243,7 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
         <div className="card-actions absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">
           <button
             type="button"
+            data-no-sound
             onClick={() => void handleLike()}
             aria-label={liked ? `Unlike ${skill.title}` : `Like ${skill.title}`}
             aria-pressed={liked}
@@ -256,6 +265,7 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
 
           <button
             type="button"
+            data-no-sound
             onClick={() => void handleSave()}
             aria-label={
               saved ? `Remove ${skill.title} from saved` : `Save ${skill.title}`
@@ -278,6 +288,7 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
 
           <button
             type="button"
+            data-no-sound
             onClick={handleCopy}
             aria-label={`Copy ${skill.title} skill`}
             title={copied ? "Copied" : "Copy skill"}

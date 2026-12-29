@@ -3,6 +3,7 @@
 import { Check, Sparkles, Terminal } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
+import { playCopySound } from "@/lib/sound";
 
 interface SkillActionsProps {
   title: string;
@@ -78,11 +79,12 @@ export function SkillActions({ title, prompt, command }: SkillActionsProps) {
     const ok = await copyToClipboard(text);
     if (ok) {
       setCopiedTarget(target);
+      playCopySound();
       showToast(
         target === "prompt"
           ? `Copied install prompt for "${title}".`
           : `Copied install command for "${title}".`,
-        "success"
+        "info"
       );
       window.setTimeout(() => setCopiedTarget(null), 1800);
     } else {
@@ -103,6 +105,7 @@ export function SkillActions({ title, prompt, command }: SkillActionsProps) {
         >
           <button
             type="button"
+            data-no-sound
             onClick={() => void handleCopy("prompt", prompt)}
             onFocus={() => showTooltip("prompt", true)}
             onBlur={hideTooltip}
@@ -150,6 +153,7 @@ export function SkillActions({ title, prompt, command }: SkillActionsProps) {
         >
           <button
             type="button"
+            data-no-sound
             onClick={() => void handleCopy("command", command)}
             onFocus={() => showTooltip("command", true)}
             onBlur={hideTooltip}

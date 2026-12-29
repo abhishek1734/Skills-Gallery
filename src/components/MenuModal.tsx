@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { useMenuSound } from "@/lib/sound";
+import { markMenuSelecting, playSelectSound, useMenuSound } from "@/lib/sound";
 
 export interface MenuModalItem {
   id: string;
@@ -84,7 +84,10 @@ export function MenuModal({
               <button
                 type="button"
                 role="menuitem"
+                data-no-sound
                 onClick={() => {
+                  playSelectSound();
+                  markMenuSelecting();
                   item.onSelect();
                   onClose();
                 }}

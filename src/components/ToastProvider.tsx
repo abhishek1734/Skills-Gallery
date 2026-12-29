@@ -11,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { playErrorSound, playSuccessSound } from "@/lib/sound";
 
 export type ToastTone = "success" | "info" | "error";
 
@@ -50,6 +51,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       if (timerRef.current) {
         window.clearTimeout(timerRef.current);
       }
+      if (tone === "success") playSuccessSound();
+      else if (tone === "error") playErrorSound();
       const nextId = ++idRef.current;
       setToast({ id: nextId, message, tone });
       timerRef.current = window.setTimeout(() => {
