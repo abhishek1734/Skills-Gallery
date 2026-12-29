@@ -11,6 +11,7 @@ import {
   type GeneratedSkillPayload,
   type SkillFile,
 } from "@/lib/skill-validator";
+import { createClient } from "@/lib/supabase/server";
 
 export const maxDuration = 60;
 
@@ -134,6 +135,27 @@ STRICT RULES — VIOLATIONS FAIL AUTOMATED VALIDATION:
 7. NEVER include TODO, TBD, FIXME, [INSERT...], [YOUR_...], or <placeholder> text anywhere. Every file must be complete, usable, and production-ready.
 8. File paths must be safe relative paths (no leading slash, no "..", no dotfiles, no backslashes).`;
 
+function normalizeEscapedNewlines(path: string, content: string): string {
+  const normalized = content.replace(/\r\n/g, "\n");
+  const realNewlines = (normalized.match(/\n/g) ?? []).length;
+  const literalNewlines = (normalized.match(/\\n/g) ?? []).length;
+
+  const looksDoubleEscapedSkill =
+    path === "SKILL.md" && /^---\\n/.test(normalized);
+  const looksDoubleEscapedGeneral =
+    realNewlines === 0 && literalNewlines >= 2;
+
+  if (looksDoubleEscapedSkill || looksDoubleEscapedGeneral) {
+    return normalized
+      .replace(/\\r\\n/g, "\n")
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "\t")
+      .replace(/\\"/g, '"');
+  }
+
+  return normalized;
+}
+
 function parseGeneratedPayload(
   raw: string
 ): { payload: GeneratedSkillPayload | null; parseError?: string } {
@@ -173,7 +195,7 @@ function parseGeneratedPayload(
     }
     files.push({
       path: safePath,
-      content: rec.content.replace(/\r\n/g, "\n"),
+      content: normalizeEscapedNewlines(safePath, rec.content),
     });
   }
 
@@ -192,8 +214,20 @@ function parseGeneratedPayload(
 }
 
 export async function POST(req: NextRequest) {
-  const ip = getClientIp(req);
-  const rl = checkRateLimit(ip);
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return NextResponse.json(
+      { error: "Please sign in to create a skill." },
+      { status: 401 }
+    );
+  }
+
+  const rateKey = user.id || getClientIp(req);
+  const rl = checkRateLimit(rateKey);
   if (!rl.allowed) {
     return NextResponse.json(
       {

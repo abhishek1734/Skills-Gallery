@@ -12,13 +12,17 @@ import {
   FileText,
   FolderOpen,
   Loader2,
+  LogIn,
   RefreshCw,
+  Send,
   ShieldAlert,
   Sparkles,
   Wand2,
   XCircle,
 } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
+import { useAuth } from "@/components/AuthProvider";
 import { useToast } from "@/components/ToastProvider";
 import {
   normalizeSkillName,
@@ -26,8 +30,9 @@ import {
   type SkillFile,
 } from "@/lib/skill-validator";
 import { triggerSkillZipDownload } from "@/lib/zip-builder";
+import { SKILL_CATEGORIES, type SkillCategory } from "@/types/database";
 
-type Step = "describe" | "questions" | "result";
+type Step = "describe" | "questions" | "result" | "submit";
 type InstallAgent = "claude" | "codex" | "cursor";
 
 interface ClarifyingQuestion {
@@ -58,7 +63,7 @@ const AGENT_INSTALL_INFO: Record<
     label: string;
     pathLabel: string;
     command: (name: string) => string;
-    note: string;
+    steps: string[];
   }
 > = {
   claude: {
@@ -66,23 +71,46 @@ const AGENT_INSTALL_INFO: Record<
     pathLabel: "~/.claude/skills/",
     command: (name) =>
       `mkdir -p ~/.claude/skills && unzip ${name}.zip -d ~/.claude/skills/`,
-    note: "Restart or start a new Claude Code session. You can also unzip into .claude/skills/ inside a single repo.",
+    steps: [
+      "Unzip the downloaded archive into ~/.claude/skills/ (or .claude/skills/ inside a single project).",
+      "Start a new Claude Code session so it discovers the SKILL.md frontmatter.",
+      "Ask normally — Claude Code triggers it when your request matches the description.",
+    ],
   },
   codex: {
     label: "Codex",
     pathLabel: "~/.codex/skills/",
     command: (name) =>
       `mkdir -p ~/.codex/skills && unzip ${name}.zip -d ~/.codex/skills/`,
-    note: "Invoke it directly with $" + "<skill-name>" + " or let Codex match the description automatically.",
+    steps: [
+      "Unzip the downloaded archive into ~/.codex/skills/.",
+      "Invoke it directly with $<skill-name> or let Codex match the description automatically.",
+      "If agents/openai.yaml is included, Codex displays its UI title and starter prompt.",
+    ],
   },
   cursor: {
     label: "Cursor",
     pathLabel: ".cursor/skills/",
     command: (name) =>
       `mkdir -p .cursor/skills && unzip ${name}.zip -d .cursor/skills/`,
-    note: "Keep skills inside the project's .cursor/skills/ folder so Cursor loads them for that workspace.",
+    steps: [
+      "Unzip the archive into your workspace's .cursor/skills/ folder.",
+      "Keep the folder name matching the SKILL.md name field.",
+      "Reference the skill in Agent chat or let Cursor pick it up from the description.",
+    ],
   },
 };
+
+const DEFAULT_SUBMIT_AGENTS = ["Claude Code", "OpenAI Codex", "Cursor"];
+
+function titleFromSlug(slug: string): string {
+  return slug
+    .split("-")
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ")
+    .slice(0, 100);
+}
 
 function getFileIcon(path: string) {
   if (path.startsWith("scripts/")) return FileCode2;
@@ -108,6 +136,7 @@ function groupFilesByFolder(files: SkillFile[]) {
 }
 
 export function SkillCreatorClient() {
+  const { user, loading: authLoading, openAuthDialog } = useAuth();
   const { showToast } = useToast();
 
   const [step, setStep] = useState<Step>("describe");
@@ -127,6 +156,14 @@ export function SkillCreatorClient() {
   const [copiedSkillMd, setCopiedSkillMd] = useState(false);
   const [copiedCmd, setCopiedCmd] = useState(false);
 
+  // Step 4: Submit to Skills Gallery
+  const [submitTitle, setSubmitTitle] = useState("");
+  const [submitSummary, setSubmitSummary] = useState("");
+  const [submitCategory, setSubmitCategory] = useState<SkillCategory>("Coding");
+  const [submitTags, setSubmitTags] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedSlug, setSubmittedSlug] = useState<string | null>(null);
+
   const [loadingLabel, setLoadingLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -141,6 +178,13 @@ export function SkillCreatorClient() {
   );
 
   const groupedFiles = useMemo(() => groupFilesByFolder(files), [files]);
+
+  function seedSubmitFields(nextName: string, nextSummary: string, fallbackDesc?: string | null) {
+    setSubmitTitle(titleFromSlug(nextName));
+    const desc = (nextSummary || fallbackDesc || "").trim().slice(0, 300);
+    setSubmitSummary(desc);
+    setSubmittedSlug(null);
+  }
 
   async function handleAskQuestions(e?: React.FormEvent) {
     e?.preventDefault();
@@ -228,6 +272,7 @@ export function SkillCreatorClient() {
           ? "SKILL.md"
           : skill.files[0]?.path ?? "SKILL.md"
       );
+      seedSubmitFields(nextName, skill.summary || "", data.validation?.description);
       setStep("result");
 
       if (data.validation?.valid) {
@@ -283,6 +328,11 @@ export function SkillCreatorClient() {
       setNotes(Array.isArray(skill.notes) ? skill.notes : []);
       setProviderUsed(typeof data.provider === "string" ? data.provider : null);
       setRevisionText("");
+      seedSubmitFields(
+        nextName,
+        skill.summary || skillSummary,
+        data.validation?.description
+      );
 
       if (!skill.files.some((f) => f.path === selectedPath)) {
         setSelectedPath(skill.files[0]?.path ?? "SKILL.md");
@@ -345,6 +395,76 @@ export function SkillCreatorClient() {
     }
   }
 
+  async function handleSubmitToGallery(e: React.FormEvent) {
+    e.preventDefault();
+    if (!user) {
+      openAuthDialog("/create");
+      return;
+    }
+    if (!validation?.valid) {
+      setError("Fix validation errors in Step 3 before submitting.");
+      return;
+    }
+
+    const skillMd = files.find((f) => f.path === "SKILL.md");
+    if (!skillMd) {
+      setError("Missing SKILL.md file.");
+      return;
+    }
+
+    const title = submitTitle.trim();
+    const summary = submitSummary.trim();
+    if (title.length < 3 || title.length > 100) {
+      setError("Title must be between 3 and 100 characters.");
+      return;
+    }
+    if (summary.length < 10 || summary.length > 300) {
+      setError("Summary must be between 10 and 300 characters.");
+      return;
+    }
+
+    setError(null);
+    setSubmitting(true);
+
+    try {
+      const parsedTags = submitTags
+        .split(",")
+        .map((t) => t.trim().toLowerCase())
+        .filter(Boolean)
+        .slice(0, 8);
+
+      const res = await fetch("/api/submissions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          description: summary,
+          category: submitCategory,
+          instructions: skillMd.content,
+          tags: parsedTags,
+          compatible_tools: DEFAULT_SUBMIT_AGENTS,
+          license: "MIT",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 401) {
+          openAuthDialog("/create");
+        }
+        setError(data?.error || "Could not submit your skill.");
+        showToast(data?.error || "Submission failed", "error");
+        return;
+      }
+
+      setSubmittedSlug(typeof data.skill?.slug === "string" ? data.skill.slug : "pending");
+      showToast("Skill submitted for review!", "success");
+    } catch {
+      setError("Network error while submitting your skill. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   function handleReset() {
     setStep("describe");
     setQuestions([]);
@@ -354,6 +474,10 @@ export function SkillCreatorClient() {
     setSkillName("");
     setSkillSummary("");
     setRevisionText("");
+    setSubmitTitle("");
+    setSubmitSummary("");
+    setSubmitTags("");
+    setSubmittedSlug(null);
     setError(null);
   }
 
@@ -362,9 +486,68 @@ export function SkillCreatorClient() {
   const displayFolderName = validation?.name || skillName || "custom-skill";
   const installCommand = currentInstall.command(displayFolderName);
 
+  const stepOrder: Step[] = ["describe", "questions", "result", "submit"];
+  const activeStepIdx = stepOrder.indexOf(step);
+
+  if (authLoading) {
+    return (
+      <div className="space-y-4 rounded-[14px] border border-border bg-surface/40 p-6">
+        <div className="h-5 w-40 animate-pulse rounded-[8px] bg-surface-hover" />
+        <div className="h-4 w-72 max-w-full animate-pulse rounded-[8px] bg-surface-hover" />
+        <div className="h-10 w-44 animate-pulse rounded-[10px] bg-surface-hover" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="rounded-[16px] border border-border bg-surface/40 p-6 sm:p-8">
+        <div className="flex h-11 w-11 items-center justify-center rounded-[12px] border border-border bg-background text-foreground">
+          <Wand2 size={20} strokeWidth={1.8} aria-hidden="true" />
+        </div>
+        <h2 className="mt-4 text-[18px] font-medium tracking-tight text-foreground">
+          Sign in to create a skill
+        </h2>
+        <p className="mt-1.5 max-w-[60ch] text-[14px] leading-relaxed text-muted">
+          Create an account or sign in to describe your skill, refine it with
+          AI, validate every file, download a ZIP bundle, or submit it to
+          Skills Gallery.
+        </p>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={() => openAuthDialog("/create")}
+            className="pressable inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-foreground px-4 text-[14px] font-medium text-background transition-opacity hover:opacity-90"
+          >
+            <LogIn size={15} aria-hidden="true" />
+            <span>Sign in / Create account</span>
+          </button>
+          <Link
+            href="/"
+            className="btn-secondary pressable inline-flex h-10 items-center justify-center px-4 text-[14px] font-medium"
+          >
+            Browse gallery
+          </Link>
+        </div>
+        <p className="mt-5 text-[12px] text-muted">
+          Skill structure and validation rules adapted from{" "}
+          <a
+            href="https://github.com/openai/skills/tree/main/skills/.system/skill-creator"
+            target="_blank"
+            rel="noreferrer noopener"
+            className="underline decoration-border underline-offset-2 hover:text-foreground"
+          >
+            OpenAI&apos;s skill-creator
+          </a>{" "}
+          (Apache-2.0).
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      {/* Stepper indicator */}
+      {/* 4-step stepper indicator */}
       <div
         aria-label="Skill creation steps"
         className="flex flex-wrap items-center gap-2 text-[13px]"
@@ -373,25 +556,39 @@ export function SkillCreatorClient() {
           [
             { id: "describe", num: "1", label: "Describe" },
             { id: "questions", num: "2", label: "Clarify" },
-            { id: "result", num: "3", label: "Edit & download" },
+            { id: "result", num: "3", label: "Edit & validate" },
+            { id: "submit", num: "4", label: "Submit" },
           ] as const
         ).map((item, idx) => {
           const active = step === item.id;
-          const done =
-            (item.id === "describe" && step !== "describe") ||
-            (item.id === "questions" && step === "result");
+          const done = activeStepIdx > idx;
+          const canJump =
+            (item.id === "describe") ||
+            (item.id === "questions" && questions.length > 0) ||
+            (item.id === "result" && files.length > 0) ||
+            (item.id === "submit" && files.length > 0);
           return (
             <div key={item.id} className="flex items-center gap-2">
               {idx > 0 && (
                 <span aria-hidden="true" className="h-px w-4 bg-border" />
               )}
-              <span
+              <button
+                type="button"
+                disabled={!canJump || isLoading}
+                onClick={() => {
+                  if (canJump) {
+                    setError(null);
+                    setStep(item.id);
+                  }
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-medium transition-colors ${
                   active
                     ? "border-foreground bg-foreground text-background"
                     : done
-                      ? "border-border bg-surface text-foreground"
-                      : "border-border bg-background text-muted"
+                      ? "border-border bg-surface text-foreground hover:bg-surface-hover"
+                      : canJump
+                        ? "border-border bg-background text-muted hover:text-foreground"
+                        : "cursor-default border-border bg-background text-muted/75"
                 }`}
               >
                 {done ? (
@@ -400,7 +597,7 @@ export function SkillCreatorClient() {
                   <span className="font-mono text-[11.5px]">{item.num}</span>
                 )}
                 <span>{item.label}</span>
-              </span>
+              </button>
             </div>
           );
         })}
@@ -453,7 +650,6 @@ export function SkillCreatorClient() {
             </div>
           </div>
 
-          {/* Starter idea pills */}
           <div className="space-y-2">
             <p className="text-[12.5px] font-medium text-muted">
               Try an example
@@ -576,10 +772,9 @@ export function SkillCreatorClient() {
         </div>
       )}
 
-      {/* ── Step 3: Result, File Tree, Preview & Export ──────────────── */}
+      {/* ── Step 3: Edit & Validate ──────────────────────────────────── */}
       {step === "result" && (
         <div className="space-y-6">
-          {/* Header summary & primary actions */}
           <div className="flex flex-col gap-4 border-b border-border pb-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
@@ -622,17 +817,18 @@ export function SkillCreatorClient() {
 
               <button
                 type="button"
-                onClick={handleDownloadZip}
-                disabled={!validation?.valid}
-                className="pressable inline-flex h-10 items-center gap-1.5 rounded-[10px] bg-foreground px-4 text-[13.5px] font-medium text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+                onClick={() => {
+                  setError(null);
+                  setStep("submit");
+                }}
+                className="pressable inline-flex h-10 items-center gap-1.5 rounded-[10px] bg-foreground px-4 text-[13.5px] font-medium text-background transition-opacity hover:opacity-90"
               >
-                <Download size={14} aria-hidden="true" />
-                <span>Download ZIP</span>
+                <span>Continue to Submit</span>
+                <ArrowRight size={14} aria-hidden="true" />
               </button>
             </div>
           </div>
 
-          {/* Script review warning */}
           {validation?.hasScripts && (
             <div className="flex items-start gap-2.5 rounded-[12px] border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-[13.5px] text-amber-800 dark:text-amber-300">
               <ShieldAlert
@@ -651,7 +847,6 @@ export function SkillCreatorClient() {
 
           {/* File tree + Editable preview */}
           <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
-            {/* File tree */}
             <aside className="rounded-[14px] border border-border bg-surface/40 p-3">
               <div className="mb-2 flex items-center gap-1.5 px-2 text-[12px] font-medium text-muted">
                 <FolderOpen size={13} aria-hidden="true" />
@@ -715,7 +910,6 @@ export function SkillCreatorClient() {
               </div>
             </aside>
 
-            {/* Editable preview (plain text textarea — safe from HTML injection) */}
             <div className="flex min-w-0 flex-col overflow-hidden rounded-[14px] border border-border bg-background">
               <div className="flex items-center justify-between border-b border-border bg-surface/50 px-4 py-2.5 text-[12.5px]">
                 <span className="truncate font-mono font-medium text-foreground">
@@ -735,7 +929,6 @@ export function SkillCreatorClient() {
             </div>
           </div>
 
-          {/* Validation status */}
           {validation && (
             <div className="space-y-2 rounded-[14px] border border-border bg-surface/40 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -791,7 +984,6 @@ export function SkillCreatorClient() {
             </div>
           )}
 
-          {/* Optional generator notes */}
           {notes.length > 0 && (
             <div className="space-y-1.5 text-[13px] text-muted">
               <p className="font-medium text-foreground">Notes</p>
@@ -803,7 +995,6 @@ export function SkillCreatorClient() {
             </div>
           )}
 
-          {/* Request changes */}
           <form
             onSubmit={handleRevise}
             className="space-y-2.5 rounded-[14px] border border-border bg-surface/40 p-4"
@@ -840,12 +1031,112 @@ export function SkillCreatorClient() {
             </div>
           </form>
 
-          {/* Install instructions */}
-          <div className="space-y-3 rounded-[14px] border border-border bg-background p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[13.5px] font-medium text-foreground">
-                How to install
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+            <button
+              type="button"
+              onClick={handleReset}
+              className="pressable inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-foreground"
+            >
+              <ArrowLeft size={13} aria-hidden="true" />
+              <span>Start a new skill</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setStep("submit");
+              }}
+              className="pressable inline-flex h-10 items-center gap-1.5 rounded-[10px] bg-foreground px-4 text-[13.5px] font-medium text-background transition-opacity hover:opacity-90"
+            >
+              <span>Next: Submit, copy or download</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Step 4: Submit / Copy / Download + Agent Install Steps ──── */}
+      {step === "submit" && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+            <div>
+              <h2 className="font-mono text-[18px] font-semibold tracking-tight text-foreground">
+                {displayFolderName}/
+              </h2>
+              <p className="mt-0.5 text-[13.5px] text-muted">
+                Submit your skill for review on Skills Gallery, or copy / download it for local use.
               </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStep("result")}
+              className="btn-secondary pressable inline-flex h-9 items-center gap-1.5 px-3 text-[13px] font-medium"
+            >
+              <ArrowLeft size={13} aria-hidden="true" />
+              <span>Back to edit</span>
+            </button>
+          </div>
+
+          {!validation?.valid && (
+            <div className="flex items-start gap-2.5 rounded-[12px] border border-red-500/30 bg-red-500/8 px-4 py-3 text-[13.5px] text-red-600 dark:text-red-400">
+              <XCircle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <p className="leading-relaxed">
+                This skill still has {validation?.errors.length ?? 1} validation issue
+                {validation?.errors.length === 1 ? "" : "s"}. Go back to Step 3 to fix it before downloading ZIP or submitting.
+              </p>
+            </div>
+          )}
+
+          {validation?.hasScripts && (
+            <div className="flex items-start gap-2.5 rounded-[12px] border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-[13.5px] text-amber-800 dark:text-amber-300">
+              <ShieldAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <p className="leading-relaxed">
+                Includes <code className="font-mono text-[12.5px]">scripts/</code> — always review every line before running generated scripts locally.
+              </p>
+            </div>
+          )}
+
+          {/* Option A: Copy or Download */}
+          <div className="rounded-[14px] border border-border bg-surface/40 p-5">
+            <h3 className="text-[15px] font-medium text-foreground">
+              Use it right away
+            </h3>
+            <p className="mt-1 text-[13.5px] text-muted">
+              No sign-in required. Copy <code className="font-mono text-[12.5px]">SKILL.md</code> or download the full ZIP bundle.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                onClick={handleCopySkillMd}
+                className="btn-secondary pressable inline-flex h-10 items-center gap-1.5 px-4 text-[13.5px] font-medium"
+              >
+                {copiedSkillMd ? (
+                  <Check size={14} aria-hidden="true" />
+                ) : (
+                  <Copy size={14} aria-hidden="true" />
+                )}
+                <span>{copiedSkillMd ? "Copied SKILL.md" : "Copy SKILL.md"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadZip}
+                disabled={!validation?.valid}
+                className="pressable inline-flex h-10 items-center gap-1.5 rounded-[10px] bg-foreground px-4 text-[13.5px] font-medium text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <Download size={14} aria-hidden="true" />
+                <span>Download ZIP</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Agent install instructions */}
+          <div className="space-y-3 rounded-[14px] border border-border bg-background p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[15px] font-medium text-foreground">
+                Install instructions
+              </h3>
               <div className="flex items-center gap-1 rounded-[10px] bg-surface p-1">
                 {(["claude", "codex", "cursor"] as InstallAgent[]).map((agent) => (
                   <button
@@ -882,9 +1173,163 @@ export function SkillCreatorClient() {
                 <span>{copiedCmd ? "Copied" : "Copy"}</span>
               </button>
             </div>
-            <p className="text-[12.5px] text-muted">
-              {currentInstall.note.replace("<skill-name>", displayFolderName)}
-            </p>
+
+            <ol className="list-decimal space-y-1 pl-5 text-[13px] leading-relaxed text-muted">
+              {currentInstall.steps.map((s, idx) => (
+                <li key={idx}>{s.replace("<skill-name>", displayFolderName)}</li>
+              ))}
+            </ol>
+          </div>
+
+          {/* Option B: Submit to Skills Gallery (requires login) */}
+          <div className="rounded-[14px] border border-border bg-surface/40 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-[15px] font-medium text-foreground">
+                  Submit to Skills Gallery
+                </h3>
+                <p className="mt-0.5 text-[13.5px] text-muted">
+                  Share this skill with the community. Submissions are reviewed before going live.
+                </p>
+              </div>
+              {!user && (
+                <button
+                  type="button"
+                  onClick={() => openAuthDialog("/create")}
+                  className="pressable inline-flex h-10 items-center gap-2 rounded-[10px] bg-foreground px-4 text-[13.5px] font-medium text-background transition-opacity hover:opacity-90"
+                >
+                  <LogIn size={14} aria-hidden="true" />
+                  <span>Sign in to submit</span>
+                </button>
+              )}
+            </div>
+
+            {submittedSlug ? (
+              <div className="mt-4 flex flex-col gap-3 rounded-[12px] border border-emerald-500/30 bg-emerald-500/10 p-4 text-[13.5px] text-emerald-800 dark:text-emerald-300 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-2.5">
+                  <CheckCircle2 size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="font-medium">Submitted for review</p>
+                    <p className="mt-0.5 opacity-90">
+                      Your skill is queued as pending and will appear in Skills Gallery once approved.
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  href="/"
+                  className="btn-secondary inline-flex h-9 shrink-0 items-center justify-center px-3 text-[13px] font-medium text-foreground"
+                >
+                  Browse gallery
+                </Link>
+              </div>
+            ) : user ? (
+              <form onSubmit={handleSubmitToGallery} className="mt-4 space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="submit-title"
+                      className="block text-[13px] font-medium text-foreground"
+                    >
+                      Title
+                    </label>
+                    <input
+                      id="submit-title"
+                      type="text"
+                      required
+                      minLength={3}
+                      maxLength={100}
+                      value={submitTitle}
+                      onChange={(e) => setSubmitTitle(e.target.value)}
+                      className="h-10 w-full rounded-[10px] border border-border bg-background px-3.5 text-[14px] text-foreground focus:border-primary focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="submit-category"
+                      className="block text-[13px] font-medium text-foreground"
+                    >
+                      Category
+                    </label>
+                    <select
+                      id="submit-category"
+                      value={submitCategory}
+                      onChange={(e) =>
+                        setSubmitCategory(e.target.value as SkillCategory)
+                      }
+                      className="h-10 w-full rounded-[10px] border border-border bg-background px-3 text-[14px] text-foreground focus:border-primary focus:outline-none"
+                    >
+                      {SKILL_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="submit-summary"
+                    className="block text-[13px] font-medium text-foreground"
+                  >
+                    Summary
+                  </label>
+                  <textarea
+                    id="submit-summary"
+                    required
+                    minLength={10}
+                    maxLength={300}
+                    rows={2}
+                    value={submitSummary}
+                    onChange={(e) => setSubmitSummary(e.target.value)}
+                    className="w-full resize-y rounded-[10px] border border-border bg-background px-3.5 py-2.5 text-[14px] text-foreground focus:border-primary focus:outline-none"
+                  />
+                  <div className="text-right font-mono text-[11.5px] text-muted">
+                    {submitSummary.length}/300
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="submit-tags"
+                    className="block text-[13px] font-medium text-foreground"
+                  >
+                    Tags <span className="font-normal text-muted">(optional, comma-separated)</span>
+                  </label>
+                  <input
+                    id="submit-tags"
+                    type="text"
+                    value={submitTags}
+                    onChange={(e) => setSubmitTags(e.target.value)}
+                    placeholder="e.g., meetings, summary, productivity"
+                    className="h-10 w-full rounded-[10px] border border-border bg-background px-3.5 text-[14px] text-foreground placeholder:text-muted/80 focus:border-primary focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <p className="text-[12.5px] text-muted">
+                    Submits <code className="font-mono text-[12px]">SKILL.md</code> under your account for admin review.
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={submitting || !validation?.valid}
+                    className="pressable inline-flex h-10 items-center gap-2 rounded-[10px] bg-foreground px-4 text-[13.5px] font-medium text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {submitting ? (
+                      <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Send size={14} aria-hidden="true" />
+                    )}
+                    <span>{submitting ? "Submitting…" : "Submit for review"}</span>
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <p className="mt-3 text-[13px] text-muted">
+                Sign in to submit this skill to the public gallery queue. Your draft stays right here in this tab.
+              </p>
+            )}
           </div>
 
           <div className="flex items-center justify-between border-t border-border pt-4 text-[12.5px] text-muted">
@@ -896,7 +1341,7 @@ export function SkillCreatorClient() {
               <ArrowLeft size={13} aria-hidden="true" />
               <span>Start a new skill</span>
             </button>
-            <span>Skills are not published to the gallery automatically.</span>
+            <span>Skills are never published without your submission and review.</span>
           </div>
         </div>
       )}
