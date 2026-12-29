@@ -43,6 +43,7 @@ interface SidebarProps {
   activeCategory: SkillCategory | "All";
   activePage?: "gallery" | "about" | "detail" | "library" | "submit" | "admin";
   onSelectCategory: (category: SkillCategory | "All") => void;
+  onGoHome?: () => void;
   onNotice?: (message: string) => void;
 }
 
@@ -167,6 +168,7 @@ function NavContent({
   activeCategory,
   activePage = "gallery",
   onSelectCategory,
+  onGoHome,
   onCloseMobile,
 }: SidebarProps & { onCloseMobile?: () => void }) {
   function pickCategory(category: SkillCategory | "All") {
@@ -175,7 +177,11 @@ function NavContent({
   }
 
   function goHomeTop() {
-    onSelectCategory("All");
+    if (onGoHome) {
+      onGoHome();
+    } else {
+      onSelectCategory("All");
+    }
     onCloseMobile?.();
     if (typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -561,6 +567,7 @@ export function Sidebar({
   activeCategory,
   activePage = "gallery",
   onSelectCategory,
+  onGoHome,
   onNotice,
 }: SidebarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -588,6 +595,7 @@ export function Sidebar({
           activeCategory={activeCategory}
           activePage={activePage}
           onSelectCategory={onSelectCategory}
+          onGoHome={onGoHome}
           onNotice={onNotice}
         />
       </aside>
@@ -597,7 +605,11 @@ export function Sidebar({
         <button
           type="button"
           onClick={() => {
-            onSelectCategory("All");
+            if (onGoHome) {
+              onGoHome();
+            } else {
+              onSelectCategory("All");
+            }
             if (typeof window !== "undefined") {
               window.scrollTo({ top: 0, behavior: "smooth" });
             }

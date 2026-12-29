@@ -454,6 +454,14 @@ export function GalleryClient({
     });
   }
 
+  function handleGoHome() {
+    setQuery("");
+    setSmartIntent(null);
+    setSmartResults(null);
+    setFiltersOpen(false);
+    router.push("/", { scroll: true });
+  }
+
   // Global keyboard shortcut: Ctrl+S (or Cmd+S) opens the Search Command Modal
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -773,6 +781,7 @@ export function GalleryClient({
         activeCategory={category}
         activePage="gallery"
         onSelectCategory={handleSelectCategory}
+        onGoHome={handleGoHome}
         onNotice={showNotice}
       />
 
