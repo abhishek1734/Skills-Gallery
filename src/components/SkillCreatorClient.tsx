@@ -465,8 +465,9 @@ export function SkillCreatorClient() {
     }
   }
 
-  function handleReset() {
+  function handleReset(clearIdea = false) {
     setStep("describe");
+    if (clearIdea === true) setIdea("");
     setQuestions([]);
     setAnswers({});
     setFiles([]);
@@ -479,6 +480,9 @@ export function SkillCreatorClient() {
     setSubmitTags("");
     setSubmittedSlug(null);
     setError(null);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }
 
   const isLoading = Boolean(loadingLabel);
@@ -1034,7 +1038,7 @@ export function SkillCreatorClient() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <button
               type="button"
-              onClick={handleReset}
+              onClick={() => handleReset(false)}
               className="pressable inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-foreground"
             >
               <ArrowLeft size={13} aria-hidden="true" />
@@ -1215,12 +1219,22 @@ export function SkillCreatorClient() {
                     </p>
                   </div>
                 </div>
-                <Link
-                  href="/"
-                  className="btn-secondary inline-flex h-9 shrink-0 items-center justify-center px-3 text-[13px] font-medium text-foreground"
-                >
-                  Browse gallery
-                </Link>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleReset(true)}
+                    className="pressable inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-[10px] bg-foreground px-3.5 text-[13px] font-medium text-background transition-opacity hover:opacity-90"
+                  >
+                    <Wand2 size={14} aria-hidden="true" />
+                    <span>Create New Skill</span>
+                  </button>
+                  <Link
+                    href="/"
+                    className="btn-secondary inline-flex h-9 shrink-0 items-center justify-center px-3 text-[13px] font-medium text-foreground"
+                  >
+                    Browse gallery
+                  </Link>
+                </div>
               </div>
             ) : user ? (
               <form onSubmit={handleSubmitToGallery} className="mt-4 space-y-4">
@@ -1335,7 +1349,7 @@ export function SkillCreatorClient() {
           <div className="flex items-center justify-between border-t border-border pt-4 text-[12.5px] text-muted">
             <button
               type="button"
-              onClick={handleReset}
+              onClick={() => handleReset(false)}
               className="pressable inline-flex items-center gap-1.5 text-muted hover:text-foreground"
             >
               <ArrowLeft size={13} aria-hidden="true" />
