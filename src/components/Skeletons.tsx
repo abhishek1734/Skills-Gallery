@@ -124,14 +124,23 @@ export function DetailSkeleton() {
     >
       <Skeleton className="h-5 w-32 rounded-full" />
 
+      {/* Mobile-only banner + Like & Save skeleton at the very top */}
+      <div className="mt-6 space-y-4 lg:hidden">
+        <Skeleton className="h-[200px] w-full rounded-[12px] border border-border/50 sm:h-[250px]" />
+        <div className="flex justify-end gap-1.5">
+          <Skeleton className="h-8 w-14 rounded-[10px]" />
+          <Skeleton className="h-8 w-[74px] rounded-[10px]" />
+        </div>
+      </div>
+
       <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_314px] lg:gap-[30px] xl:grid-cols-[minmax(0,1fr)_330px]">
         {/* Center content skeleton */}
         <div className="order-2 space-y-8 lg:order-1">
-          {/* Cover preview frame */}
-          <Skeleton className="h-[200px] w-full rounded-[12px] border border-border/50 sm:h-[250px] lg:h-[280px]" />
+          {/* Desktop cover preview frame */}
+          <Skeleton className="hidden h-[280px] w-full rounded-[12px] border border-border/50 lg:block" />
 
-          {/* Below-banner Like & Save buttons skeleton */}
-          <div className="-mt-4 flex justify-end gap-1.5">
+          {/* Desktop below-banner Like & Save buttons skeleton */}
+          <div className="-mt-4 hidden justify-end gap-1.5 lg:flex">
             <Skeleton className="h-8 w-14 rounded-[10px]" />
             <Skeleton className="h-8 w-[74px] rounded-[10px]" />
           </div>

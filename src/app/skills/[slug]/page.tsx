@@ -288,16 +288,63 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
           whenToUse={whenToUse}
           whenNotToUse={whenNotToUse}
         >
+          {/* Mobile-only banner + Like & Save at the very top above title/actions */}
+          <div className="mt-6 space-y-4 lg:hidden">
+            <div
+              className={`relative w-full overflow-hidden rounded-[12px] border border-border/50 bg-surface ${
+                skill.preview_type !== "video" && detailCoverUrl
+                  ? "max-h-[200px] sm:max-h-[250px]"
+                  : "h-[200px] sm:h-[250px]"
+              }`}
+            >
+              {skill.preview_type === "video" && skill.preview_url ? (
+                <video
+                  src={skill.preview_url}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="block h-full w-full object-cover"
+                />
+              ) : detailCoverUrl ? (
+                <DetailCoverMedia
+                  imageUrl={detailCoverUrl}
+                  title={skill.title}
+                  slug={skill.slug}
+                  description={summaryText}
+                  authorName={authorDisplay}
+                  category={skill.category}
+                />
+              ) : (
+                <SkillCoverArt
+                  title={skill.title}
+                  slug={skill.slug}
+                  description={summaryText}
+                  authorName={authorDisplay}
+                  category={skill.category}
+                  size="detail"
+                />
+              )}
+            </div>
+
+            <div className="flex justify-end">
+              <SaveSkillButton
+                skillId={skill.id}
+                title={skill.title}
+                initialLikeCount={skill.like_count}
+              />
+            </div>
+          </div>
+
           {/* Exact 30px gap between center content and right details sidebar (matching left padding) */}
           <article className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_314px] lg:gap-[30px] xl:grid-cols-[minmax(0,1fr)_330px]">
           {/* Center content LEFT */}
           <FadeIn className="order-2 space-y-8 lg:order-1">
-            {/* Preview frame */}
+            {/* Desktop preview frame */}
             <div
-              className={`relative w-full overflow-hidden rounded-[12px] border border-border/50 bg-surface ${
+              className={`relative hidden w-full overflow-hidden rounded-[12px] border border-border/50 bg-surface lg:block ${
                 skill.preview_type !== "video" && detailCoverUrl
-                  ? "max-h-[200px] sm:max-h-[250px] lg:max-h-[280px]"
-                  : "h-[200px] sm:h-[250px] lg:h-[280px]"
+                  ? "max-h-[280px]"
+                  : "h-[280px]"
               }`}
             >
               {skill.preview_type === "video" && skill.preview_url ? (
@@ -330,8 +377,8 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
 
             </div>
 
-            {/* Like & Save actions placed cleanly below the banner */}
-            <div className="-mt-4 flex justify-end">
+            {/* Desktop Like & Save actions placed cleanly below the banner */}
+            <div className="-mt-4 hidden justify-end lg:flex">
               <SaveSkillButton
                 skillId={skill.id}
                 title={skill.title}
