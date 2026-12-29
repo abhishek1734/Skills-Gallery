@@ -140,9 +140,17 @@ export function SkillCreatorClient() {
   const { showToast } = useToast();
 
   const [step, setStep] = useState<Step>("describe");
+  const [createMode, setCreateMode] = useState<"ai" | "manual">("ai");
   const [idea, setIdea] = useState("");
   const [questions, setQuestions] = useState<ClarifyingQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
+
+  // Manual (no AI) builder state
+  const [manualName, setManualName] = useState("");
+  const [manualDesc, setManualDesc] = useState("");
+  const [manualTriggers, setManualTriggers] = useState("");
+  const [manualBody, setManualBody] = useState("");
+  const [manualIncludeYaml, setManualIncludeYaml] = useState(true);
 
   const [skillName, setSkillName] = useState("");
   const [skillSummary, setSkillSummary] = useState("");
@@ -304,7 +312,7 @@ export function SkillCreatorClient() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "revise",
-          idea: idea.trim(),
+          idea: idea.trim() || skillSummary.trim() || skillName,
           files,
           revision: reqText,
         }),
@@ -465,9 +473,92 @@ export function SkillCreatorClient() {
     }
   }
 
+  function handleBuildManual(e: React.FormEvent) {
+    e.preventDefault();
+    const normalizedName = normalizeSkillName(manualName);
+    if (!normalizedName) {
+      setError("Enter a skill name (letters, numbers, or hyphens).");
+      return;
+    }
+
+    const cleanDesc = manualDesc.trim().replace(/[<>]/g, "").replace(/"/g, "'");
+    if (cleanDesc.length < 15) {
+      setError("Write a short description (at least 15 characters) explaining what the skill does.");
+      return;
+    }
+
+    const triggersList = manualTriggers
+      .split(",")
+      .map((t) => t.trim().replace(/[<>"]/g, ""))
+      .filter(Boolean)
+      .slice(0, 8);
+
+    const fullDescription = (
+      triggersList.length > 0
+        ? `${cleanDesc.replace(/\.$/, "")}. Use when the user asks things like: ${triggersList
+            .map((t) => `'${t}'`)
+            .join(", ")}.`
+        : cleanDesc
+    ).slice(0, 1024);
+
+    const cleanBody = manualBody.trim();
+    if (cleanBody.length < 10) {
+      setError("Write the step-by-step instructions for your skill.");
+      return;
+    }
+
+    const heading = titleFromSlug(normalizedName);
+    const skillMdContent = [
+      "---",
+      `name: ${normalizedName}`,
+      `description: "${fullDescription}"`,
+      "---",
+      "",
+      cleanBody.startsWith("#") ? cleanBody : `# ${heading}\n\n${cleanBody}`,
+      "",
+    ].join("\n");
+
+    const builtFiles: SkillFile[] = [{ path: "SKILL.md", content: skillMdContent }];
+
+    if (manualIncludeYaml) {
+      const shortDesc = cleanDesc.slice(0, 64).trim();
+      const yamlContent = [
+        "interface:",
+        `  display_name: "${heading}"`,
+        `  short_description: "${shortDesc}"`,
+        `  default_prompt: "Use $${normalizedName} to help with this task."`,
+        "",
+      ].join("\n");
+      builtFiles.push({ path: "agents/openai.yaml", content: yamlContent });
+    }
+
+    const result = validateSkillBundle(builtFiles, normalizedName);
+    setError(null);
+    setSkillName(normalizedName);
+    setSkillSummary(cleanDesc.slice(0, 300));
+    setFiles(builtFiles);
+    setNotes([]);
+    setProviderUsed("manual");
+    setSelectedPath("SKILL.md");
+    seedSubmitFields(normalizedName, cleanDesc.slice(0, 300), fullDescription);
+    setStep("result");
+
+    if (result.valid) {
+      showToast("Skill built without AI and passed validation", "success");
+    } else {
+      showToast("Skill built — check validation notes", "info");
+    }
+  }
+
   function handleReset(clearIdea = false) {
     setStep("describe");
-    if (clearIdea === true) setIdea("");
+    if (clearIdea === true) {
+      setIdea("");
+      setManualName("");
+      setManualDesc("");
+      setManualTriggers("");
+      setManualBody("");
+    }
     setQuestions([]);
     setAnswers({});
     setFiles([]);
@@ -609,7 +700,7 @@ export function SkillCreatorClient() {
         {providerUsed && (
           <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-2.5 py-1 text-[12px] text-muted">
             <Sparkles size={12} aria-hidden="true" />
-            <span>via {providerUsed}</span>
+            <span>{providerUsed === "manual" ? "Manual (no AI)" : `via ${providerUsed}`}</span>
           </span>
         )}
       </div>
@@ -625,82 +716,255 @@ export function SkillCreatorClient() {
         </div>
       )}
 
-      {/* ── Step 1: Describe ─────────────────────────────────────────── */}
+      {/* ── Step 1: Describe (AI or Manual) ─────────────────────────── */}
       {step === "describe" && (
-        <form onSubmit={handleAskQuestions} className="space-y-5">
-          <div className="space-y-2">
-            <label
-              htmlFor="skill-idea"
-              className="block text-[14px] font-medium text-foreground"
-            >
-              What should this skill do?
-            </label>
-            <textarea
-              id="skill-idea"
-              value={idea}
-              onChange={(e) => {
-                setIdea(e.target.value);
-                if (error) setError(null);
-              }}
-              maxLength={2000}
-              rows={5}
-              disabled={isLoading}
-              placeholder="Example: A skill that reads a React component and generates thorough Playwright tests covering happy path, empty states, and keyboard accessibility."
-              className="w-full resize-y rounded-[14px] border border-border bg-surface/60 px-4 py-3 text-[14.5px] leading-relaxed text-foreground placeholder:text-muted/80 focus:border-primary focus:bg-background focus:outline-none disabled:opacity-60"
-            />
-            <div className="flex items-center justify-between text-[12px] text-muted">
-              <span>Describe the workflow, inputs, and expected output.</span>
-              <span className="font-mono">{idea.length}/2000</span>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <p className="text-[12.5px] font-medium text-muted">
-              Try an example
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {STARTER_IDEAS.map((starter) => (
-                <button
-                  key={starter.label}
-                  type="button"
-                  disabled={isLoading}
-                  onClick={() => {
-                    setIdea(starter.text);
-                    setError(null);
-                  }}
-                  className="pressable rounded-full border border-border bg-surface px-3 py-1.5 text-[12.5px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
-                >
-                  {starter.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button
-              type="submit"
-              disabled={isLoading || idea.trim().length < 6}
-              className="pressable inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-foreground px-4 text-[14px] font-medium text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {isLoading ? (
-                <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-              ) : (
-                <ArrowRight size={15} aria-hidden="true" />
-              )}
-              <span>{isLoading ? loadingLabel : "Continue"}</span>
-            </button>
-
+        <div className="space-y-5">
+          {/* Mode switcher */}
+          <div
+            role="tablist"
+            aria-label="Creation method"
+            className="inline-flex items-center gap-1 rounded-[12px] border border-border bg-surface p-1"
+          >
             <button
               type="button"
-              disabled={isLoading || idea.trim().length < 6}
-              onClick={() => handleGenerate(true)}
-              className="btn-secondary pressable inline-flex h-10 items-center justify-center gap-2 px-4 text-[14px] font-medium disabled:cursor-not-allowed disabled:opacity-50"
+              role="tab"
+              aria-selected={createMode === "ai"}
+              onClick={() => {
+                setCreateMode("ai");
+                setError(null);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-[9px] px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
+                createMode === "ai"
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted hover:text-foreground"
+              }`}
             >
-              <Wand2 size={14} aria-hidden="true" />
-              <span>Skip questions &amp; generate</span>
+              <Sparkles size={13} aria-hidden="true" />
+              <span>Use AI</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={createMode === "manual"}
+              onClick={() => {
+                setCreateMode("manual");
+                setError(null);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-[9px] px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
+                createMode === "manual"
+                  ? "bg-background text-foreground shadow-xs"
+                  : "text-muted hover:text-foreground"
+              }`}
+            >
+              <FileText size={13} aria-hidden="true" />
+              <span>Build manually (no AI)</span>
             </button>
           </div>
-        </form>
+
+          {createMode === "ai" ? (
+            <form onSubmit={handleAskQuestions} className="space-y-5">
+              <div className="space-y-2">
+                <label
+                  htmlFor="skill-idea"
+                  className="block text-[14px] font-medium text-foreground"
+                >
+                  What should this skill do?
+                </label>
+                <textarea
+                  id="skill-idea"
+                  value={idea}
+                  onChange={(e) => {
+                    setIdea(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  maxLength={2000}
+                  rows={5}
+                  disabled={isLoading}
+                  placeholder="Example: A skill that reads a React component and generates thorough Playwright tests covering happy path, empty states, and keyboard accessibility."
+                  className="w-full resize-y rounded-[14px] border border-border bg-surface/60 px-4 py-3 text-[14.5px] leading-relaxed text-foreground placeholder:text-muted/80 focus:border-primary focus:bg-background focus:outline-none disabled:opacity-60"
+                />
+                <div className="flex items-center justify-between text-[12px] text-muted">
+                  <span>Describe the workflow, inputs, and expected output.</span>
+                  <span className="font-mono">{idea.length}/2000</span>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-[12.5px] font-medium text-muted">
+                  Try an example
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {STARTER_IDEAS.map((starter) => (
+                    <button
+                      key={starter.label}
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => {
+                        setIdea(starter.text);
+                        setError(null);
+                      }}
+                      className="pressable rounded-full border border-border bg-surface px-3 py-1.5 text-[12.5px] font-medium text-foreground hover:bg-surface-hover disabled:opacity-50"
+                    >
+                      {starter.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={isLoading || idea.trim().length < 6}
+                  className="pressable inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-foreground px-4 text-[14px] font-medium text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isLoading ? (
+                    <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+                  ) : (
+                    <ArrowRight size={15} aria-hidden="true" />
+                  )}
+                  <span>{isLoading ? loadingLabel : "Continue"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isLoading || idea.trim().length < 6}
+                  onClick={() => handleGenerate(true)}
+                  className="btn-secondary pressable inline-flex h-10 items-center justify-center gap-2 px-4 text-[14px] font-medium disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Wand2 size={14} aria-hidden="true" />
+                  <span>Skip questions &amp; generate</span>
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleBuildManual} className="space-y-4">
+              <p className="text-[13px] text-muted">
+                Uses <strong className="font-medium text-foreground">0 AI credits</strong> — instant, private, and formatted automatically to pass validation.
+              </p>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="manual-name"
+                  className="block text-[14px] font-medium text-foreground"
+                >
+                  Skill name
+                </label>
+                <input
+                  id="manual-name"
+                  type="text"
+                  required
+                  maxLength={64}
+                  value={manualName}
+                  onChange={(e) => {
+                    setManualName(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="e.g., meeting-notes-recap"
+                  className="h-10 w-full rounded-[10px] border border-border bg-surface/60 px-3.5 font-mono text-[13.5px] text-foreground placeholder:text-muted/80 focus:border-primary focus:bg-background focus:outline-none"
+                />
+                {manualName.trim() && (
+                  <p className="text-[12px] text-muted">
+                    Folder name:{" "}
+                    <code className="font-mono text-foreground">
+                      {normalizeSkillName(manualName) || "invalid-name"}/
+                    </code>
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="manual-desc"
+                  className="block text-[14px] font-medium text-foreground"
+                >
+                  What does this skill do?
+                </label>
+                <textarea
+                  id="manual-desc"
+                  required
+                  maxLength={800}
+                  rows={2}
+                  value={manualDesc}
+                  onChange={(e) => {
+                    setManualDesc(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder="Short description of what it does and when an AI agent should use it."
+                  className="w-full resize-y rounded-[10px] border border-border bg-surface/60 px-3.5 py-2.5 text-[14px] leading-relaxed text-foreground placeholder:text-muted/80 focus:border-primary focus:bg-background focus:outline-none"
+                />
+                <div className="text-right font-mono text-[11.5px] text-muted">
+                  {manualDesc.length}/800
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="manual-triggers"
+                  className="block text-[14px] font-medium text-foreground"
+                >
+                  Which phrases should trigger the skill?{" "}
+                  <span className="font-normal text-muted">(optional, comma-separated)</span>
+                </label>
+                <input
+                  id="manual-triggers"
+                  type="text"
+                  maxLength={300}
+                  value={manualTriggers}
+                  onChange={(e) => setManualTriggers(e.target.value)}
+                  placeholder='e.g., Summarize meeting, Turn transcript into summary'
+                  className="h-10 w-full rounded-[10px] border border-border bg-surface/60 px-3.5 text-[14px] text-foreground placeholder:text-muted/80 focus:border-primary focus:bg-background focus:outline-none"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="manual-body"
+                  className="block text-[14px] font-medium text-foreground"
+                >
+                  Step-by-step instructions
+                </label>
+                <textarea
+                  id="manual-body"
+                  required
+                  rows={7}
+                  value={manualBody}
+                  onChange={(e) => {
+                    setManualBody(e.target.value);
+                    if (error) setError(null);
+                  }}
+                  placeholder={"1. Read the input carefully.\n2. Write a short summary at the top.\n3. List key decisions and next steps in plain bullet points."}
+                  className="w-full resize-y rounded-[12px] border border-border bg-surface/60 px-3.5 py-3 font-mono text-[13px] leading-relaxed text-foreground placeholder:text-muted/80 focus:border-primary focus:bg-background focus:outline-none"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-[13px] text-muted">
+                <input
+                  type="checkbox"
+                  checked={manualIncludeYaml}
+                  onChange={(e) => setManualIncludeYaml(e.target.checked)}
+                  className="h-4 w-4 rounded border-border accent-foreground"
+                />
+                <span>
+                  Also include{" "}
+                  <code className="font-mono text-[12px] text-foreground">
+                    agents/openai.yaml
+                  </code>{" "}
+                  metadata
+                </span>
+              </label>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="submit"
+                  className="pressable inline-flex h-10 items-center justify-center gap-2 rounded-[10px] bg-foreground px-4 text-[14px] font-medium text-background transition-opacity hover:opacity-90"
+                >
+                  <ArrowRight size={15} aria-hidden="true" />
+                  <span>Build &amp; preview skill</span>
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
       )}
 
       {/* ── Step 2: Clarifying Questions ─────────────────────────────── */}
