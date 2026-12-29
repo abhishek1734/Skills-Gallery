@@ -26,6 +26,8 @@ export interface AiFallbackRequest {
   jsonMode?: boolean;
   /** Optional override for per-attempt timeout in milliseconds. */
   timeoutMs?: number;
+  /** Optional providers to skip on this attempt (e.g. retrying on a different provider). */
+  excludeProviders?: AiProviderId[];
 }
 
 export interface AiFallbackResponse {
@@ -317,7 +319,10 @@ async function callGemini(
 export async function callAiWithFallback(
   req: AiFallbackRequest
 ): Promise<AiFallbackResponse | null> {
-  const order: AiProviderId[] = ["groq", "gemini", "openrouter"];
+  const allProviders: AiProviderId[] = ["groq", "gemini", "openrouter"];
+  const excluded = new Set(req.excludeProviders ?? []);
+  const filtered = allProviders.filter((id) => !excluded.has(id) && canUseProvider(id));
+  const order: AiProviderId[] = filtered.length > 0 ? filtered : allProviders;
 
   for (const id of order) {
     if (!canUseProvider(id)) continue;

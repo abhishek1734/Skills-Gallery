@@ -54,31 +54,82 @@ function getClientIp(req: NextRequest): string {
   return req.headers.get("x-real-ip")?.trim().slice(0, 64) || "unknown";
 }
 
+function escapeRawControlCharsInJsonStrings(input: string): string {
+  let out = "";
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (inString) {
+      if (escaped) {
+        out += ch;
+        escaped = false;
+      } else if (ch === "\\") {
+        out += ch;
+        escaped = true;
+      } else if (ch === '"') {
+        out += ch;
+        inString = false;
+      } else if (ch === "\n") {
+        out += "\\n";
+      } else if (ch === "\r") {
+        out += "\\r";
+      } else if (ch === "\t") {
+        out += "\\t";
+      } else {
+        out += ch;
+      }
+    } else {
+      if (ch === '"') inString = true;
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function tryParseJsonObject(candidate: string): Record<string, unknown> | null {
+  if (!candidate) return null;
+  const attempts = [
+    candidate,
+    // Remove trailing commas before } or ]
+    candidate.replace(/,\s*([}\]])/g, "$1"),
+    // Escape literal newlines/tabs inside JSON strings + strip trailing commas
+    escapeRawControlCharsInJsonStrings(candidate).replace(/,\s*([}\]])/g, "$1"),
+  ];
+
+  for (const text of attempts) {
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      // continue to next repair strategy
+    }
+  }
+  return null;
+}
+
 function extractJsonObject(raw: string): Record<string, unknown> | null {
   const trimmed = raw.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
+  if (!trimmed) return null;
 
-  try {
-    const parsed = JSON.parse(candidate);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    const start = candidate.indexOf("{");
-    const end = candidate.lastIndexOf("}");
-    if (start !== -1 && end > start) {
-      try {
-        const parsed = JSON.parse(candidate.slice(start, end + 1));
-        return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-          ? (parsed as Record<string, unknown>)
-          : null;
-      } catch {
-        return null;
-      }
-    }
-    return null;
+  // Handle complete fenced block, or opening fence without closing backticks
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced
+    ? fenced[1].trim()
+    : trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+
+  const direct = tryParseJsonObject(candidate);
+  if (direct) return direct;
+
+  const start = candidate.indexOf("{");
+  const end = candidate.lastIndexOf("}");
+  if (start !== -1 && end > start) {
+    return tryParseJsonObject(candidate.slice(start, end + 1));
   }
+  return null;
 }
 
 const QUESTIONS_SYSTEM_PROMPT = `You help everyday users define a reusable AI skill following OpenAI's skill-creator guidelines.
@@ -433,8 +484,9 @@ export async function POST(req: NextRequest) {
     { role: "user", content: userPrompt },
   ];
 
-  // Attempt 1 + up to 1 automatic retry if JSON or validation fails
-  let lastProvider = "unknown";
+  // Attempt 1 + up to 1 automatic retry (switching providers if JSON fails to parse)
+  let lastProvider: string = "unknown";
+  let failedJsonProviders: Array<"groq" | "gemini" | "openrouter"> = [];
   let lastValidationErrors: string[] = [];
   let lastPayload: GeneratedSkillPayload | null = null;
   let lastValidation = null;
@@ -443,9 +495,10 @@ export async function POST(req: NextRequest) {
     const aiRes = await callAiWithFallback({
       messages,
       temperature: attempt === 0 ? 0.25 : 0.1,
-      maxTokens: 4096,
+      maxTokens: 8192,
       jsonMode: true,
       timeoutMs: 28_000,
+      excludeProviders: failedJsonProviders.length > 0 ? failedJsonProviders : undefined,
     });
 
     if (!aiRes) {
@@ -462,11 +515,14 @@ export async function POST(req: NextRequest) {
     const { payload, parseError } = parseGeneratedPayload(aiRes.text);
 
     if (!payload) {
+      if (!failedJsonProviders.includes(aiRes.provider)) {
+        failedJsonProviders = [...failedJsonProviders, aiRes.provider];
+      }
       lastValidationErrors = [parseError || "Invalid JSON structure."];
       messages.push({ role: "assistant", content: aiRes.text.slice(0, 6000) });
       messages.push({
         role: "user",
-        content: `Your output failed validation: ${lastValidationErrors.join("; ")}. Fix it and return strictly valid JSON matching the schema.`,
+        content: `Your output failed validation: ${lastValidationErrors.join("; ")}. Return strictly valid JSON matching the schema with properly escaped \\n and \\" inside strings and no trailing commas.`,
       });
       continue;
     }
