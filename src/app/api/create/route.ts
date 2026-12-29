@@ -84,10 +84,11 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
 const QUESTIONS_SYSTEM_PROMPT = `You help everyday users define a reusable AI skill following OpenAI's skill-creator guidelines.
 Given the user's idea, return up to 3 short, friendly clarifying questions covering:
 1. An example of what they might type when using the skill
-2. When the AI should jump in and use this skill (and when not to)
+2. Exact question: "Which phrases should trigger the skill?" (with a placeholder showing 2 short quoted phrases relevant to the idea, e.g. "\\"Summarize meeting\\" or \\"Turn transcript into summary\\"")
 3. How the final result should look (e.g., short bullet points, a simple table, a step-by-step checklist, or a ready-to-paste message)
 
 Writing rules (important):
+- Keep question 2 EXACTLY as: "Which phrases should trigger the skill?"
 - Use simple, everyday words anyone can understand.
 - Do NOT use technical jargon like "JSON", "schema", "array", "object", "regex", or "payload" in questions or placeholders unless the user specifically asked for code or structured data.
 - For question 3's placeholder, show ordinary readable examples (like "Bullet points with a short summary at the top" or "A simple table with Task, Owner, and Due date"), NOT code syntax.
@@ -97,7 +98,7 @@ Respond strictly with valid JSON:
 {
   "questions": [
     { "id": "examples", "label": "Example request", "question": "...", "placeholder": "..." },
-    { "id": "triggers", "label": "When to use it", "question": "...", "placeholder": "..." },
+    { "id": "triggers", "label": "When to trigger", "question": "Which phrases should trigger the skill?", "placeholder": "..." },
     { "id": "output", "label": "Final result", "question": "...", "placeholder": "..." }
   ]
 }`;
@@ -312,21 +313,27 @@ export async function POST(req: NextRequest) {
     const questions = rawQuestions
       .filter((q): q is Record<string, unknown> => Boolean(q && typeof q === "object"))
       .slice(0, 3)
-      .map((q, idx) => ({
-        id: typeof q.id === "string" ? q.id.slice(0, 32) : `q${idx + 1}`,
-        label:
-          typeof q.label === "string" && q.label.trim()
-            ? q.label.trim().slice(0, 48)
-            : `Question ${idx + 1}`,
-        question:
-          typeof q.question === "string" && q.question.trim()
-            ? q.question.trim().slice(0, 180)
-            : "Can you share an example request?",
-        placeholder:
-          typeof q.placeholder === "string"
-            ? q.placeholder.trim().slice(0, 140)
-            : "",
-      }));
+      .map((q, idx) => {
+        const id = typeof q.id === "string" ? q.id.slice(0, 32) : `q${idx + 1}`;
+        const isTrigger = id === "triggers" || idx === 1;
+        return {
+          id,
+          label: isTrigger
+            ? "When to trigger"
+            : typeof q.label === "string" && q.label.trim()
+              ? q.label.trim().slice(0, 48)
+              : `Question ${idx + 1}`,
+          question: isTrigger
+            ? "Which phrases should trigger the skill?"
+            : typeof q.question === "string" && q.question.trim()
+              ? q.question.trim().slice(0, 180)
+              : "Can you share an example request?",
+          placeholder:
+            typeof q.placeholder === "string"
+              ? q.placeholder.trim().slice(0, 140)
+              : "",
+        };
+      });
 
     if (questions.length === 0) {
       return NextResponse.json({
@@ -340,9 +347,9 @@ export async function POST(req: NextRequest) {
           },
           {
             id: "triggers",
-            label: "When to use it",
-            question: "When should the AI use this skill (and when shouldn't it)?",
-            placeholder: "e.g., When someone pastes call notes or asks for follow-ups",
+            label: "When to trigger",
+            question: "Which phrases should trigger the skill?",
+            placeholder: '"Summarize meeting" or "Turn transcript into summary"',
           },
           {
             id: "output",
