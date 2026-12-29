@@ -12,7 +12,6 @@ import {
   type SkillFile,
 } from "@/lib/skill-validator";
 
-export const runtime = "nodejs";
 export const maxDuration = 60;
 
 // Input length limits
