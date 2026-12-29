@@ -801,11 +801,11 @@ export function SkillCreatorClient() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 sm:w-[196px] sm:flex-col sm:items-stretch">
               <button
                 type="button"
                 onClick={handleCopySkillMd}
-                className="btn-secondary pressable inline-flex h-10 items-center gap-1.5 px-3.5 text-[13.5px] font-medium"
+                className="btn-secondary pressable inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap px-3.5 text-[13.5px] font-medium sm:w-full sm:flex-none"
               >
                 {copiedSkillMd ? (
                   <Check size={14} aria-hidden="true" />
@@ -821,7 +821,7 @@ export function SkillCreatorClient() {
                   setError(null);
                   setStep("submit");
                 }}
-                className="pressable inline-flex h-10 items-center gap-1.5 rounded-[10px] bg-foreground px-4 text-[13.5px] font-medium text-background transition-opacity hover:opacity-90"
+                className="pressable inline-flex h-10 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] bg-foreground px-4 text-[13.5px] font-medium text-background transition-opacity hover:opacity-90 sm:w-full sm:flex-none"
               >
                 <span>Continue to Submit</span>
                 <ArrowRight size={14} aria-hidden="true" />
