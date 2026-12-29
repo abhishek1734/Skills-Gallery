@@ -70,11 +70,19 @@ export function GallerySkeleton() {
           </div>
         </div>
 
-        {/* Sticky 2-row header skeleton: Row 1 = Title + Search/Filters/Sign up (64px matching Sidebar h-16), Row 2 = Agent strip */}
+        {/* Mobile/Tablet non-sticky heading skeleton */}
+        <div className="px-4 pt-4 pb-1 sm:px-6 xl:hidden">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <Skeleton className="h-7 w-28" />
+            <Skeleton className="h-4 w-64 max-w-full" />
+          </div>
+        </div>
+
+        {/* Sticky header skeleton: mobile/tablet = Search + Agent strip, xl+ = Title + Search + Agent strip */}
         <div className="border-b border-border bg-background/95">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:px-6 xl:gap-y-0 xl:pt-0 xl:pb-2.5">
-            {/* Row 1 Left: Title & subtitle */}
-            <div className="order-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 xl:h-[calc(4rem-1px)] xl:flex-nowrap xl:items-center">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-2.5 sm:px-6 lg:px-6 xl:gap-y-0 xl:pt-0 xl:pb-2.5">
+            {/* Desktop Row 1 Left: Title & subtitle */}
+            <div className="order-1 hidden items-center gap-x-3 xl:flex xl:h-[calc(4rem-1px)] xl:flex-nowrap">
               <Skeleton className="h-7 w-28" />
               <Skeleton className="h-4 w-64 max-w-full" />
             </div>

@@ -777,15 +777,27 @@ export function GalleryClient({
       />
 
       <main className="min-h-screen lg:pl-[268px]">
-        {/* Sticky header: Row 1 = Title + Search/Filters/Sign up (64px matching Sidebar h-16), Row 2 = Draggable AI agent strip */}
+        {/* Mobile/Tablet non-sticky heading so only Search & AI agent filter stay fixed while scrolling */}
+        <header className="px-4 pt-4 pb-1 sm:px-6 xl:hidden">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <h1 className="text-[20px] font-semibold tracking-tight text-foreground sm:text-[22px]">
+              {category === "All" ? "All skills" : category}
+            </h1>
+            <p className="text-[14px] text-muted sm:text-[15px]">
+              {CATEGORY_SUBTITLES[category]}
+            </p>
+          </div>
+        </header>
+
+        {/* Sticky header: on mobile/tablet ONLY Search/Filters/Sign up + AI agent strip stay sticky; on xl+ Row 1 includes title */}
         <div className="sticky top-[60px] z-30 border-b border-border bg-background/95 backdrop-blur-md lg:top-0">
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:px-6 xl:gap-y-0 xl:pt-0 xl:pb-2.5">
-            {/* Row 1 Left: Page heading & short subtitle */}
-            <header className="order-1 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5 xl:h-[calc(4rem-1px)] xl:flex-nowrap xl:items-center">
-              <h1 className="text-[20px] font-semibold tracking-tight text-foreground sm:text-[22px]">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-2.5 sm:px-6 lg:px-6 xl:gap-y-0 xl:pt-0 xl:pb-2.5">
+            {/* Desktop Row 1 Left: Page heading & short subtitle */}
+            <header className="order-1 hidden min-w-0 items-center gap-x-3 xl:flex xl:h-[calc(4rem-1px)] xl:flex-nowrap">
+              <h1 className="text-[22px] font-semibold tracking-tight text-foreground">
                 {category === "All" ? "All skills" : category}
               </h1>
-              <p className="text-[14px] text-muted sm:text-[15px]">
+              <p className="text-[15px] text-muted">
                 {CATEGORY_SUBTITLES[category]}
               </p>
             </header>
