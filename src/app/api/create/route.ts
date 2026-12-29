@@ -81,21 +81,24 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
   }
 }
 
-const QUESTIONS_SYSTEM_PROMPT = `You are a concise AI skill architect following OpenAI's skill-creator guidelines (adapted for Claude Code, Codex, Cursor, and other agents).
-Given a user's plain-language description of a skill they want to build, return up to 3 short clarifying questions covering:
-1. Concrete example requests users would make
-2. What phrases or situations should trigger the skill
-3. What exact output format or files the skill should produce
+const QUESTIONS_SYSTEM_PROMPT = `You help everyday users define a reusable AI skill following OpenAI's skill-creator guidelines.
+Given the user's idea, return up to 3 short, friendly clarifying questions covering:
+1. An example of what they might type when using the skill
+2. When the AI should jump in and use this skill (and when not to)
+3. How the final result should look (e.g., short bullet points, a simple table, a step-by-step checklist, or a ready-to-paste message)
 
-If the idea is already crystal clear, return fewer questions (even 1 or 2).
-Keep every question under 120 characters and plain language.
+Writing rules (important):
+- Use simple, everyday words anyone can understand.
+- Do NOT use technical jargon like "JSON", "schema", "array", "object", "regex", or "payload" in questions or placeholders unless the user specifically asked for code or structured data.
+- For question 3's placeholder, show ordinary readable examples (like "Bullet points with a short summary at the top" or "A simple table with Task, Owner, and Due date"), NOT code syntax.
+- Keep every question under 100 characters. If the idea is already clear, return fewer questions (1 or 2).
 
 Respond strictly with valid JSON:
 {
   "questions": [
-    { "id": "examples", "label": "Example requests", "question": "...", "placeholder": "..." },
-    { "id": "triggers", "label": "When to trigger", "question": "...", "placeholder": "..." },
-    { "id": "output", "label": "Expected output", "question": "...", "placeholder": "..." }
+    { "id": "examples", "label": "Example request", "question": "...", "placeholder": "..." },
+    { "id": "triggers", "label": "When to use it", "question": "...", "placeholder": "..." },
+    { "id": "output", "label": "Final result", "question": "...", "placeholder": "..." }
   ]
 }`;
 
@@ -331,21 +334,21 @@ export async function POST(req: NextRequest) {
         questions: [
           {
             id: "examples",
-            label: "Example requests",
-            question: "What are 1–2 exact prompts a user would give when using this skill?",
-            placeholder: "e.g., Turn these meeting notes into action items",
+            label: "Example request",
+            question: "What might someone type when using this skill?",
+            placeholder: "e.g., Turn these meeting notes into a quick summary",
           },
           {
             id: "triggers",
-            label: "When to trigger",
-            question: "When should an agent activate this skill (and when shouldn't it)?",
-            placeholder: "e.g., Whenever a user pastes raw call notes or asks for follow-ups",
+            label: "When to use it",
+            question: "When should the AI use this skill (and when shouldn't it)?",
+            placeholder: "e.g., When someone pastes call notes or asks for follow-ups",
           },
           {
             id: "output",
-            label: "Expected output",
-            question: "What exact format or files should the skill produce?",
-            placeholder: "e.g., A Markdown table with owner, task, and due date",
+            label: "Final result",
+            question: "How should the final result look?",
+            placeholder: "e.g., Short bullet points, a simple table, or a checklist",
           },
         ],
       });
