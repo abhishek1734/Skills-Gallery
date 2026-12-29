@@ -16,6 +16,7 @@ import {
   Search,
   SlidersHorizontal,
   Sparkles,
+  Wand2,
   X,
   Zap,
   type LucideIcon,
@@ -41,7 +42,7 @@ const CATEGORY_ICONS: Record<SkillCategory, LucideIcon> = {
 
 interface SidebarProps {
   activeCategory: SkillCategory | "All";
-  activePage?: "gallery" | "about" | "detail" | "library" | "submit" | "admin";
+  activePage?: "gallery" | "about" | "detail" | "library" | "create" | "submit" | "admin";
   onSelectCategory: (category: SkillCategory | "All") => void;
   onGoHome?: () => void;
   onNotice?: (message: string) => void;
@@ -277,6 +278,19 @@ function NavContent({
               <span>Library</span>
             </Link>
             <Link
+              href="/create"
+              onClick={() => onCloseMobile?.()}
+              aria-current={activePage === "create" ? "page" : undefined}
+              className={`pressable flex w-full items-center gap-2.5 rounded-[12px] px-2.5 py-1.5 text-left text-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                activePage === "create"
+                  ? "bg-surface font-medium text-primary"
+                  : "text-muted hover:bg-surface/80 hover:text-foreground"
+              }`}
+            >
+              <Wand2 size={16} strokeWidth={1.75} aria-hidden="true" />
+              <span>Create a skill</span>
+            </Link>
+            <Link
               href="/submit"
               onClick={() => onCloseMobile?.()}
               aria-current={activePage === "submit" ? "page" : undefined}
@@ -488,6 +502,20 @@ function MobileMenuOverlay({
               }`}
             >
               Library
+            </Link>
+          </MobileMenuItem>
+
+          <MobileMenuItem index={rowIndex++}>
+            <Link
+              href="/create"
+              onClick={onClose}
+              className={`block py-1 text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
+                activePage === "create"
+                  ? "font-semibold text-foreground"
+                  : "font-normal text-muted hover:text-foreground"
+              }`}
+            >
+              Create a skill
             </Link>
           </MobileMenuItem>
 

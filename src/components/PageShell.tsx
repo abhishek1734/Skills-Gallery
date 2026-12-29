@@ -7,7 +7,7 @@ import type { SkillCategory } from "@/types/database";
 
 interface PageShellProps {
   activeCategory?: SkillCategory | "All";
-  activePage?: "gallery" | "about" | "detail" | "library" | "submit" | "admin";
+  activePage?: "gallery" | "about" | "detail" | "library" | "create" | "submit" | "admin";
   children: React.ReactNode;
 }
 

@@ -1,0 +1,476 @@
+import { NextRequest, NextResponse } from "next/server";
+import {
+  callAiWithFallback,
+  getNextCooldownRemainingMs,
+  hasAnyAiProvider,
+} from "@/lib/ai-fallback";
+import {
+  normalizeSkillName,
+  sanitizeRelativePath,
+  validateSkillBundle,
+  type GeneratedSkillPayload,
+  type SkillFile,
+} from "@/lib/skill-validator";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+// Input length limits
+const MAX_IDEA_CHARS = 2000;
+const MAX_ANSWER_CHARS = 500;
+const MAX_REVISION_CHARS = 1200;
+const MAX_EXISTING_FILES_CHARS = 80_000;
+
+// Lightweight per-IP sliding window rate limiter
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQUESTS = 12;
+const ipBuckets = new Map<string, number[]>();
+
+function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const prev = (ipBuckets.get(ip) ?? []).filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (prev.length >= RATE_MAX_REQUESTS) {
+    const oldest = prev[0] ?? now;
+    const retryAfterSec = Math.max(1, Math.ceil((RATE_WINDOW_MS - (now - oldest)) / 1000));
+    ipBuckets.set(ip, prev);
+    return { allowed: false, retryAfterSec };
+  }
+  prev.push(now);
+  ipBuckets.set(ip, prev);
+  // Periodically prune old entries
+  if (ipBuckets.size > 500) {
+    for (const [k, v] of ipBuckets.entries()) {
+      const fresh = v.filter((ts) => now - ts < RATE_WINDOW_MS);
+      if (fresh.length === 0) ipBuckets.delete(k);
+      else ipBuckets.set(k, fresh);
+    }
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function getClientIp(req: NextRequest): string {
+  const fwd = req.headers.get("x-forwarded-for");
+  if (fwd) return fwd.split(",")[0].trim().slice(0, 64);
+  return req.headers.get("x-real-ip")?.trim().slice(0, 64) || "unknown";
+}
+
+function extractJsonObject(raw: string): Record<string, unknown> | null {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = fenced ? fenced[1].trim() : trimmed;
+
+  try {
+    const parsed = JSON.parse(candidate);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      try {
+        const parsed = JSON.parse(candidate.slice(start, end + 1));
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+const QUESTIONS_SYSTEM_PROMPT = `You are a concise AI skill architect following OpenAI's skill-creator guidelines (adapted for Claude Code, Codex, Cursor, and other agents).
+Given a user's plain-language description of a skill they want to build, return up to 3 short clarifying questions covering:
+1. Concrete example requests users would make
+2. What phrases or situations should trigger the skill
+3. What exact output format or files the skill should produce
+
+If the idea is already crystal clear, return fewer questions (even 1 or 2).
+Keep every question under 120 characters and plain language.
+
+Respond strictly with valid JSON:
+{
+  "questions": [
+    { "id": "examples", "label": "Example requests", "question": "...", "placeholder": "..." },
+    { "id": "triggers", "label": "When to trigger", "question": "...", "placeholder": "..." },
+    { "id": "output", "label": "Expected output", "question": "...", "placeholder": "..." }
+  ]
+}`;
+
+const GENERATE_SYSTEM_PROMPT = `You are an expert AI skill author following OpenAI's skill-creator methodology (Apache-2.0), adapted to work across Claude Code, OpenAI Codex, Cursor, and other coding/AI agents.
+
+STRICT RULES — VIOLATIONS FAIL AUTOMATED VALIDATION:
+1. Return ONLY valid JSON with this exact shape:
+   {
+     "name": "lowercase-hyphen-case-name",
+     "summary": "One crisp sentence explaining what this skill does.",
+     "files": [
+       { "path": "SKILL.md", "content": "..." }
+     ],
+     "notes": ["Optional short note for the user, e.g. review scripts before running"]
+   }
+2. Skill "name": lowercase letters, digits, and hyphens ONLY (^[a-z0-9-]+$), no leading/trailing hyphen, no consecutive "--", under 64 chars. Prefer short verb-led phrases.
+3. SKILL.md YAML frontmatter:
+   - MUST start at line 1 with --- and close with ---.
+   - MUST contain ONLY TWO keys: "name" and "description". NO other keys (no license, metadata, tags, version, allowed-tools).
+   - "name" MUST exactly match the top-level JSON "name".
+   - "description" MUST be <= 1024 characters, MUST NOT contain < or >, and MUST explain BOTH what the skill does AND when/what prompts should trigger it. Do NOT repeat a "When to Use This Skill" section in the body.
+   - Wrap "description" in double quotes if it contains colons or special punctuation.
+4. SKILL.md body:
+   - Concise, imperative/infinitive instructions (e.g., "Read...", "Validate...", "Generate...").
+   - Strictly under 500 lines. Move detailed docs, schemas, or long examples into references/<topic>.md (one level deep, linked directly from SKILL.md).
+   - Use neutral multi-agent wording ("the agent", "the assistant") instead of Codex-only or Claude-only wording so the skill works across Claude Code, Codex, and Cursor.
+5. Supporting files (include ONLY when genuinely useful for repeated work):
+   - scripts/<name>.py or scripts/<name>.sh — ONLY when deterministic code is genuinely needed. Never include destructive/network-exfiltrating code. Keep clean, safe, documented, and self-contained.
+   - references/<topic>.md — detailed specs/guides loaded on demand.
+   - assets/<file> — reusable template files copied into output.
+   - agents/openai.yaml — OPTIONAL UI metadata with quoted string values, unquoted keys:
+     interface:
+       display_name: "..."
+       short_description: "... (25-64 chars)"
+       default_prompt: "Use $<skill-name> to ..."
+6. NEVER include README.md, CHANGELOG.md, INSTALLATION_GUIDE.md, QUICK_REFERENCE.md, LICENSE, or any other extraneous files.
+7. NEVER include TODO, TBD, FIXME, [INSERT...], [YOUR_...], or <placeholder> text anywhere. Every file must be complete, usable, and production-ready.
+8. File paths must be safe relative paths (no leading slash, no "..", no dotfiles, no backslashes).`;
+
+function parseGeneratedPayload(
+  raw: string
+): { payload: GeneratedSkillPayload | null; parseError?: string } {
+  const obj = extractJsonObject(raw);
+  if (!obj) {
+    return { payload: null, parseError: "Model did not return valid JSON." };
+  }
+
+  const rawName = typeof obj.name === "string" ? obj.name : "";
+  const name = normalizeSkillName(rawName);
+  const summary =
+    typeof obj.summary === "string" ? obj.summary.trim().slice(0, 300) : "";
+  const rawNotes = Array.isArray(obj.notes) ? obj.notes : [];
+  const notes = rawNotes
+    .filter((n): n is string => typeof n === "string" && n.trim().length > 0)
+    .map((n) => n.trim().slice(0, 240))
+    .slice(0, 6);
+
+  if (!Array.isArray(obj.files) || obj.files.length === 0) {
+    return {
+      payload: null,
+      parseError: 'JSON must include a non-empty "files" array.',
+    };
+  }
+
+  const files: SkillFile[] = [];
+  for (const item of obj.files) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.path !== "string" || typeof rec.content !== "string") continue;
+    const safePath = sanitizeRelativePath(rec.path);
+    if (!safePath) {
+      return {
+        payload: null,
+        parseError: `Unsafe file path returned: "${rec.path}".`,
+      };
+    }
+    files.push({
+      path: safePath,
+      content: rec.content.replace(/\r\n/g, "\n"),
+    });
+  }
+
+  if (files.length === 0) {
+    return { payload: null, parseError: "No valid files found in JSON output." };
+  }
+
+  return {
+    payload: {
+      name: name || "custom-skill",
+      summary,
+      files,
+      notes,
+    },
+  };
+}
+
+export async function POST(req: NextRequest) {
+  const ip = getClientIp(req);
+  const rl = checkRateLimit(ip);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      {
+        error: `Too many requests. Please wait ${rl.retryAfterSec}s before trying again.`,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rl.retryAfterSec) },
+      }
+    );
+  }
+
+  if (!hasAnyAiProvider()) {
+    const cooldownMs = getNextCooldownRemainingMs();
+    if (cooldownMs > 0) {
+      const secs = Math.ceil(cooldownMs / 1000);
+      return NextResponse.json(
+        {
+          error: `AI providers are cooling down after rate limits. Try again in ${secs}s.`,
+          retryAfterSec: secs,
+        },
+        { status: 503 }
+      );
+    }
+    return NextResponse.json(
+      {
+        error:
+          "No AI provider is currently available. Configure GROQ_API_KEY, GEMINI_API_KEY, or OPENROUTER_API_KEY.",
+      },
+      { status: 503 }
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON request body." }, { status: 400 });
+  }
+
+  const mode = body.mode;
+  const idea = typeof body.idea === "string" ? body.idea.trim() : "";
+
+  if (!idea || idea.length < 6) {
+    return NextResponse.json(
+      { error: "Please describe your skill in at least a few words." },
+      { status: 400 }
+    );
+  }
+  if (idea.length > MAX_IDEA_CHARS) {
+    return NextResponse.json(
+      { error: `Description is too long (max ${MAX_IDEA_CHARS} characters).` },
+      { status: 400 }
+    );
+  }
+
+  // ── Mode 1: clarifying questions ──────────────────────────────────────
+  if (mode === "questions") {
+    const res = await callAiWithFallback({
+      messages: [
+        { role: "system", content: QUESTIONS_SYSTEM_PROMPT },
+        { role: "user", content: `Skill idea:\n${idea}` },
+      ],
+      temperature: 0.3,
+      maxTokens: 600,
+      jsonMode: true,
+      timeoutMs: 12_000,
+    });
+
+    if (!res) {
+      return NextResponse.json(
+        { error: "Could not reach AI providers right now. You can skip questions and generate directly." },
+        { status: 502 }
+      );
+    }
+
+    const parsed = extractJsonObject(res.text);
+    const rawQuestions = Array.isArray(parsed?.questions) ? parsed.questions : [];
+    const questions = rawQuestions
+      .filter((q): q is Record<string, unknown> => Boolean(q && typeof q === "object"))
+      .slice(0, 3)
+      .map((q, idx) => ({
+        id: typeof q.id === "string" ? q.id.slice(0, 32) : `q${idx + 1}`,
+        label:
+          typeof q.label === "string" && q.label.trim()
+            ? q.label.trim().slice(0, 48)
+            : `Question ${idx + 1}`,
+        question:
+          typeof q.question === "string" && q.question.trim()
+            ? q.question.trim().slice(0, 180)
+            : "Can you share an example request?",
+        placeholder:
+          typeof q.placeholder === "string"
+            ? q.placeholder.trim().slice(0, 140)
+            : "",
+      }));
+
+    if (questions.length === 0) {
+      return NextResponse.json({
+        provider: res.provider,
+        questions: [
+          {
+            id: "examples",
+            label: "Example requests",
+            question: "What are 1–2 exact prompts a user would give when using this skill?",
+            placeholder: "e.g., Turn these meeting notes into action items",
+          },
+          {
+            id: "triggers",
+            label: "When to trigger",
+            question: "When should an agent activate this skill (and when shouldn't it)?",
+            placeholder: "e.g., Whenever a user pastes raw call notes or asks for follow-ups",
+          },
+          {
+            id: "output",
+            label: "Expected output",
+            question: "What exact format or files should the skill produce?",
+            placeholder: "e.g., A Markdown table with owner, task, and due date",
+          },
+        ],
+      });
+    }
+
+    return NextResponse.json({ provider: res.provider, questions });
+  }
+
+  // ── Mode 2 & 3: generate or revise ────────────────────────────────────
+  if (mode !== "generate" && mode !== "revise") {
+    return NextResponse.json(
+      { error: 'Invalid mode. Use "questions", "generate", or "revise".' },
+      { status: 400 }
+    );
+  }
+
+  const rawAnswers = Array.isArray(body.answers) ? body.answers : [];
+  const answersText = rawAnswers
+    .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === "object"))
+    .slice(0, 3)
+    .map((a) => {
+      const q = typeof a.question === "string" ? a.question.trim().slice(0, 200) : "";
+      const ans = typeof a.answer === "string" ? a.answer.trim().slice(0, MAX_ANSWER_CHARS) : "";
+      return ans ? `- ${q}\n  Answer: ${ans}` : "";
+    })
+    .filter(Boolean)
+    .join("\n");
+
+  let userPrompt = `Create a complete, validated AI skill for this request:\n\n${idea}`;
+  if (answersText) {
+    userPrompt += `\n\nClarifying details:\n${answersText}`;
+  } else {
+    userPrompt += `\n\n(The user skipped clarifying questions. Make sensible, concrete assumptions and avoid any placeholders or TODOs.)`;
+  }
+
+  if (mode === "revise") {
+    const revision = typeof body.revision === "string" ? body.revision.trim() : "";
+    if (!revision) {
+      return NextResponse.json(
+        { error: "Please describe the changes you want." },
+        { status: 400 }
+      );
+    }
+    if (revision.length > MAX_REVISION_CHARS) {
+      return NextResponse.json(
+        { error: `Revision request is too long (max ${MAX_REVISION_CHARS} characters).` },
+        { status: 400 }
+      );
+    }
+
+    const existingFilesRaw = Array.isArray(body.files) ? body.files : [];
+    const safeExisting: SkillFile[] = [];
+    let totalChars = 0;
+    for (const item of existingFilesRaw) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.path !== "string" || typeof rec.content !== "string") continue;
+      const safePath = sanitizeRelativePath(rec.path);
+      if (!safePath) continue;
+      totalChars += rec.content.length;
+      if (totalChars > MAX_EXISTING_FILES_CHARS) break;
+      safeExisting.push({ path: safePath, content: rec.content });
+    }
+
+    userPrompt =
+      `Revise the existing skill below according to the user's change request.\n` +
+      `Return the COMPLETE updated skill JSON (including unchanged files that should remain).\n\n` +
+      `Original skill idea:\n${idea}\n\n` +
+      `Current skill JSON:\n${JSON.stringify({ files: safeExisting })}\n\n` +
+      `Requested changes:\n${revision}`;
+  }
+
+  const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
+    { role: "system", content: GENERATE_SYSTEM_PROMPT },
+    { role: "user", content: userPrompt },
+  ];
+
+  // Attempt 1 + up to 1 automatic retry if JSON or validation fails
+  let lastProvider = "unknown";
+  let lastValidationErrors: string[] = [];
+  let lastPayload: GeneratedSkillPayload | null = null;
+  let lastValidation = null;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const aiRes = await callAiWithFallback({
+      messages,
+      temperature: attempt === 0 ? 0.25 : 0.1,
+      maxTokens: 4096,
+      jsonMode: true,
+      timeoutMs: 28_000,
+    });
+
+    if (!aiRes) {
+      return NextResponse.json(
+        {
+          error:
+            "All configured AI providers are temporarily unavailable or rate-limited. Please try again shortly.",
+        },
+        { status: 502 }
+      );
+    }
+
+    lastProvider = aiRes.provider;
+    const { payload, parseError } = parseGeneratedPayload(aiRes.text);
+
+    if (!payload) {
+      lastValidationErrors = [parseError || "Invalid JSON structure."];
+      messages.push({ role: "assistant", content: aiRes.text.slice(0, 6000) });
+      messages.push({
+        role: "user",
+        content: `Your output failed validation: ${lastValidationErrors.join("; ")}. Fix it and return strictly valid JSON matching the schema.`,
+      });
+      continue;
+    }
+
+    const validation = validateSkillBundle(payload.files, payload.name);
+    lastPayload = payload;
+    lastValidation = validation;
+
+    if (validation.valid) {
+      return NextResponse.json({
+        provider: aiRes.provider,
+        retried: attempt > 0,
+        skill: payload,
+        validation,
+      });
+    }
+
+    lastValidationErrors = validation.errors.map((e) =>
+      e.file ? `[${e.file}] ${e.message}` : e.message
+    );
+
+    if (attempt === 0) {
+      messages.push({ role: "assistant", content: aiRes.text.slice(0, 6000) });
+      messages.push({
+        role: "user",
+        content:
+          `Your generated skill failed validation with these errors:\n` +
+          lastValidationErrors.map((e) => `- ${e}`).join("\n") +
+          `\n\nFix ALL errors and return the complete corrected JSON bundle.`,
+      });
+    }
+  }
+
+  // Return best-effort payload with validation errors so the user can edit & fix in preview
+  if (lastPayload && lastValidation) {
+    return NextResponse.json({
+      provider: lastProvider,
+      retried: true,
+      skill: lastPayload,
+      validation: lastValidation,
+    });
+  }
+
+  return NextResponse.json(
+    {
+      error: `Generated output could not be validated: ${lastValidationErrors.join(" ")}`,
+    },
+    { status: 422 }
+  );
+}
