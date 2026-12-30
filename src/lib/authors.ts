@@ -1,6 +1,8 @@
 import { cacheLife, cacheTag } from "next/cache";
+import { createClient } from "@supabase/supabase-js";
 import type { SkillWithAuthor } from "@/lib/skills";
 import { parseGithubRepoParts } from "@/lib/github-media";
+import type { PublicProfile, Skill } from "@/types/database";
 
 export interface AuthorGithubProfile {
   login: string;
@@ -206,3 +208,70 @@ export async function fetchReposMetrics(
 
   return out;
 }
+
+/**
+ * Queries approved skills directly in Supabase for a given author slug/handle
+ * so authors beyond the 1,000-row PostgREST default cap always resolve cleanly.
+ */
+export async function getSkillsByAuthor(
+  authorParam: string
+): Promise<SkillWithAuthor[]> {
+  "use cache";
+  cacheLife("minutes");
+  const normalized = decodeURIComponent(authorParam).trim().toLowerCase();
+  cacheTag("skills", `author-skills-${normalized}`);
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !anonKey || !normalized) return [];
+
+  // Allow only safe handle characters in PostgREST .or() filter
+  const safeToken = normalized.replace(/[^a-z0-9_-]/g, "");
+  if (!safeToken) return [];
+
+  const supabase = createClient(url, anonKey, {
+    auth: { persistSession: false },
+  });
+
+  // Query by source_repo prefix, source_url containing /handle/, and author_name
+  const { data, error } = await supabase
+    .from("skills")
+    .select("*")
+    .eq("status", "approved")
+    .or(
+      `source_repo.ilike.${safeToken}/%,source_url.ilike.%github.com/${safeToken}/%,author_name.ilike.%${safeToken}%`
+    )
+    .order("stars", { ascending: false })
+    .limit(500);
+
+  if (error || !data) return [];
+
+  const rows = data as Skill[];
+  const authorIds = Array.from(
+    new Set(rows.map((s) => s.author_id).filter((id): id is string => Boolean(id)))
+  );
+  const authorMap = new Map<string, Pick<PublicProfile, "name" | "avatar">>();
+
+  if (authorIds.length > 0) {
+    const { data: profiles } = await supabase
+      .from("public_profiles")
+      .select("id, name, avatar")
+      .in("id", authorIds);
+    for (const p of (profiles ?? []) as PublicProfile[]) {
+      authorMap.set(p.id, { name: p.name, avatar: p.avatar });
+    }
+  }
+
+  const withAuthors: SkillWithAuthor[] = rows.map((skill) => ({
+    ...skill,
+    author: (skill.author_id && authorMap.get(skill.author_id)) || {
+      name: skill.author_name?.trim() || (skill.is_sample ? "Skills Gallery" : "Community"),
+      avatar: skill.author_avatar_url ?? null,
+    },
+  }));
+
+  // Exact match filter to avoid partial substring false positives (e.g. "dan" matching "daniel")
+  const exactMatches = withAuthors.filter((s) => skillMatchesAuthor(s, normalized));
+  return exactMatches;
+}
+

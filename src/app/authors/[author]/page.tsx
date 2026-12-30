@@ -22,11 +22,10 @@ import {
   fetchReposMetrics,
   getAuthorDisplayName,
   getAuthorSlug,
-  skillMatchesAuthor,
+  getSkillsByAuthor,
   type RankedAuthorSkill,
 } from "@/lib/authors";
 import { parseGithubRepoParts } from "@/lib/github-media";
-import { getApprovedSkills } from "@/lib/skills";
 
 function formatCompact(n: number): string {
   if (n >= 1000) {
@@ -74,9 +73,7 @@ export default async function AuthorPage({
   params: Promise<{ author: string }>;
 }) {
   const { author } = await params;
-  const { skills } = await getApprovedSkills();
-
-  const authorSkills = skills.filter((s) => skillMatchesAuthor(s, author));
+  const authorSkills = await getSkillsByAuthor(author);
   if (authorSkills.length === 0) {
     notFound();
   }
