@@ -738,7 +738,17 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
                 <h2 className="text-[11px] font-semibold tracking-[0.08em] text-muted uppercase">
                   Author
                 </h2>
-                <div className="mt-3 flex items-center gap-3">
+                <Link
+                  href={`/authors/${encodeURIComponent(
+                    (ownerHandle || "community")
+                      .toLowerCase()
+                      .replace(/[^a-z0-9-]+/g, "-")
+                      .replace(/-{2,}/g, "-")
+                      .replace(/^-+|-+$/g, "") || "community"
+                  )}`}
+                  prefetch={false}
+                  className="group mt-3 flex items-center gap-3 rounded-[10px] p-1 -m-1 transition-colors hover:bg-surface/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-border bg-surface text-[14px] font-semibold text-foreground">
                     {authorAvatarUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -752,14 +762,14 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="truncate text-[14.5px] font-semibold text-foreground">
+                    <p className="truncate text-[14.5px] font-semibold text-foreground group-hover:text-primary">
                       {authorDisplay}
                     </p>
                     <p className="truncate text-[12.5px] text-muted">
-                      @{ownerHandle}
+                      @{ownerHandle} · View all skills
                     </p>
                   </div>
-                </div>
+                </Link>
               </section>
 
               {/* 3. Tags card */}

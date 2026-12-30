@@ -1,0 +1,208 @@
+import { cacheLife, cacheTag } from "next/cache";
+import type { SkillWithAuthor } from "@/lib/skills";
+import { parseGithubRepoParts } from "@/lib/github-media";
+
+export interface AuthorGithubProfile {
+  login: string;
+  name: string | null;
+  avatarUrl: string | null;
+  bio: string | null;
+  company: string | null;
+  location: string | null;
+  blog: string | null;
+  twitterUsername: string | null;
+  followers: number;
+  following: number;
+  publicRepos: number;
+  createdAt: string | null;
+  htmlUrl: string;
+}
+
+export interface RepoMetrics {
+  stars: number;
+  forks: number;
+}
+
+export interface RankedAuthorSkill {
+  skill: SkillWithAuthor;
+  stars: number;
+  forks: number;
+}
+
+function slugifyHandle(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Returns the canonical URL slug for a skill's author:
+ * prefers the GitHub repo owner login when available, otherwise slugifies the author name.
+ */
+export function getAuthorSlug(skill: SkillWithAuthor): string {
+  const gh = parseGithubRepoParts(skill.source_repo, skill.source_url);
+  if (gh?.owner) {
+    return gh.owner.toLowerCase();
+  }
+  const fallback =
+    skill.author_name?.trim() || skill.author.name?.trim() || "community";
+  return slugifyHandle(fallback) || "community";
+}
+
+export function getAuthorDisplayName(skill: SkillWithAuthor): string {
+  const gh = parseGithubRepoParts(skill.source_repo, skill.source_url);
+  return (
+    skill.author_name?.trim() ||
+    gh?.owner ||
+    skill.author.name?.trim() ||
+    "Community"
+  );
+}
+
+export function skillMatchesAuthor(
+  skill: SkillWithAuthor,
+  authorParam: string
+): boolean {
+  const target = decodeURIComponent(authorParam).trim().toLowerCase();
+  if (!target) return false;
+
+  if (getAuthorSlug(skill) === target) return true;
+
+  const byName = slugifyHandle(
+    skill.author_name?.trim() || skill.author.name?.trim() || ""
+  );
+  if (byName && byName === target) return true;
+
+  return false;
+}
+
+function githubHeaders(): HeadersInit {
+  const token = process.env.GITHUB_TOKEN?.trim();
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github+json",
+    "User-Agent": "SkillsGallery/1.0",
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+export async function fetchGithubAuthorProfile(
+  login: string
+): Promise<AuthorGithubProfile | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("skills", `author-${login.toLowerCase()}`);
+
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(login)) {
+    return null;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const res = await fetch(
+      `https://api.github.com/users/${encodeURIComponent(login)}`,
+      {
+        headers: githubHeaders(),
+        signal: controller.signal,
+      }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as Record<string, unknown>;
+
+    const blogRaw = typeof data.blog === "string" ? data.blog.trim() : "";
+    const blog = blogRaw
+      ? /^https?:\/\//i.test(blogRaw)
+        ? blogRaw
+        : `https://${blogRaw}`
+      : null;
+
+    return {
+      login: String(data.login ?? login),
+      name: typeof data.name === "string" && data.name.trim() ? data.name.trim() : null,
+      avatarUrl:
+        typeof data.avatar_url === "string" ? data.avatar_url : null,
+      bio: typeof data.bio === "string" && data.bio.trim() ? data.bio.trim() : null,
+      company:
+        typeof data.company === "string" && data.company.trim()
+          ? data.company.trim()
+          : null,
+      location:
+        typeof data.location === "string" && data.location.trim()
+          ? data.location.trim()
+          : null,
+      blog,
+      twitterUsername:
+        typeof data.twitter_username === "string" &&
+        data.twitter_username.trim()
+          ? data.twitter_username.trim()
+          : null,
+      followers: Number(data.followers ?? 0) || 0,
+      following: Number(data.following ?? 0) || 0,
+      publicRepos: Number(data.public_repos ?? 0) || 0,
+      createdAt:
+        typeof data.created_at === "string" ? data.created_at : null,
+      htmlUrl:
+        typeof data.html_url === "string"
+          ? data.html_url
+          : `https://github.com/${encodeURIComponent(login)}`,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchReposMetrics(
+  repoSlugs: string[]
+): Promise<Record<string, RepoMetrics>> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("skills", "repo-metrics");
+
+  const unique = Array.from(
+    new Set(repoSlugs.map((r) => r.trim().toLowerCase()).filter(Boolean))
+  ).slice(0, 12);
+
+  const out: Record<string, RepoMetrics> = {};
+  if (unique.length === 0) return out;
+
+  await Promise.all(
+    unique.map(async (slug) => {
+      const [owner, repo] = slug.split("/");
+      if (!owner || !repo) return;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      try {
+        const res = await fetch(
+          `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+          {
+            headers: githubHeaders(),
+            signal: controller.signal,
+          }
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          stargazers_count?: number;
+          forks_count?: number;
+        };
+        out[slug] = {
+          stars: Number(data.stargazers_count ?? 0) || 0,
+          forks: Number(data.forks_count ?? 0) || 0,
+        };
+      } catch {
+        // leave empty on error/timeout
+      } finally {
+        clearTimeout(timer);
+      }
+    })
+  );
+
+  return out;
+}

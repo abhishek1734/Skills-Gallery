@@ -431,3 +431,89 @@ export function CreateSkeleton() {
   );
 }
 
+export function AuthorSkeleton() {
+  return (
+    <div
+      aria-label="Loading author profile"
+      aria-busy="true"
+      className="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
+    >
+      <Skeleton className="h-5 w-32 rounded-full" />
+
+      <div className="rounded-[18px] border border-border bg-background p-6 sm:p-8">
+        <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+            <Skeleton className="h-20 w-20 shrink-0 rounded-[16px]" />
+            <div className="space-y-2.5">
+              <Skeleton className="h-8 w-48" />
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-4 w-80 max-w-full" />
+              <div className="flex flex-wrap gap-3 pt-1">
+                <Skeleton className="h-4 w-24" />
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-4 w-20" />
+              </div>
+            </div>
+          </div>
+          <Skeleton className="h-10 w-36 rounded-[10px]" />
+        </div>
+
+        <div className="mt-7 grid grid-cols-2 gap-3 border-t border-border pt-6 sm:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="space-y-2 rounded-[12px] bg-surface/70 px-4 py-3">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-7 w-16" />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-5">
+        <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1.5">
+            <Skeleton className="h-6 w-48" />
+            <Skeleton className="h-4 w-64" />
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-8 w-24 rounded-full" />
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="space-y-1.5">
+              <div className="flex items-center justify-between px-1">
+                <Skeleton className="h-3.5 w-6" />
+                <Skeleton className="h-3.5 w-20" />
+              </div>
+              <div className="rounded-[14px] border border-border bg-background p-[6px]">
+                <Skeleton className="aspect-[382/210] w-full rounded-[9px]" />
+                <div className="space-y-3 px-2 pt-3 pb-1.5">
+                  <div className="space-y-1.5">
+                    <Skeleton className="h-3.5 w-11/12 rounded-[6px]" />
+                    <Skeleton className="h-3.5 w-2/3 rounded-[6px]" />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Skeleton className="h-7 w-7 rounded-full" />
+                      <Skeleton className="h-3.5 w-20 rounded-[6px]" />
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Skeleton className="h-8 w-12 rounded-[10px]" />
+                      <Skeleton className="h-8 w-8 rounded-[10px]" />
+                      <Skeleton className="h-8 w-20 rounded-[10px]" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+

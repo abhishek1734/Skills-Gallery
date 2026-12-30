@@ -423,10 +423,23 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
           </Link>
 
           <div className="flex items-center justify-between gap-2">
-            {/* Author avatar + name */}
-            <div
-              title={creator.label}
-              className="flex min-w-0 items-center gap-2"
+            {/* Author avatar + name (links to author profile page) */}
+            <Link
+              href={`/authors/${encodeURIComponent(
+                (
+                  skill.source_url?.match(/github\.com\/([^/?#]+)/i)?.[1] ||
+                  skill.author_name?.trim() ||
+                  skill.author.name?.trim() ||
+                  "community"
+                )
+                  .toLowerCase()
+                  .replace(/[^a-z0-9-]+/g, "-")
+                  .replace(/-{2,}/g, "-")
+                  .replace(/^-+|-+$/g, "") || "community"
+              )}`}
+              prefetch={false}
+              title={`View all skills by ${creator.label}`}
+              className="flex min-w-0 items-center gap-2 rounded-full pr-1 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
               <div
                 style={
@@ -450,10 +463,10 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
                   <span aria-hidden="true">{creator.initial}</span>
                 )}
               </div>
-              <span className="min-w-0 truncate text-[12.5px] font-medium text-[var(--card-title)]">
+              <span className="min-w-0 truncate text-[12.5px] font-medium text-[var(--card-title)] hover:underline">
                 {creator.label}
               </span>
-            </div>
+            </Link>
 
             {/* Existing Like, Save, and Copy skill (secondary default → primary on hover) */}
             <div className="flex shrink-0 items-center gap-1">
