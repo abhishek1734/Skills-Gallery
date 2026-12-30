@@ -341,7 +341,7 @@ export function GalleryClient({
     };
   }, [query, category, subTag, sort]);
 
-  const { user, profile, loading: authLoading, signOut } = useAuth();
+  const { user, profile, loading: authLoading, openAuthDialog, signOut } = useAuth();
 
   function showNotice(message: string) {
     setNotice(message);
@@ -799,7 +799,7 @@ export function GalleryClient({
         </header>
 
         {/* Sticky header: on mobile/tablet ONLY Search/Filters/Sign up + AI agent strip stay sticky; on xl+ Row 1 includes title */}
-        <div className="sticky top-[60px] z-30 border-b border-border bg-background/95 backdrop-blur-md lg:top-0">
+        <div className="mobile-sticky-offset sticky top-[60px] z-30 border-b border-border bg-background/95 backdrop-blur-md lg:top-0">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-2.5 sm:px-6 lg:px-6 xl:gap-y-0 xl:pt-0 xl:pb-2.5">
             {/* Desktop Row 1 Left: Page heading & short subtitle */}
             <header className="order-1 hidden min-w-0 items-center gap-x-3 xl:flex xl:h-[calc(4rem-1px)] xl:flex-nowrap">
@@ -1258,10 +1258,10 @@ export function GalleryClient({
               ) : (
                 <button
                   type="button"
-                  onClick={() => router.push("/auth?mode=signup")}
+                  onClick={() => openAuthDialog()}
                   className="btn-primary inline-flex h-10 shrink-0 items-center justify-center px-3.5 text-[13px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-auto sm:px-4 sm:py-1.5 sm:text-[13.5px]"
                 >
-                  Sign up
+                  Log in
                 </button>
               )}
             </div>

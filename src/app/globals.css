@@ -498,13 +498,25 @@ html.theme-transitioning *::after {
   animation-play-state: paused;
 }
 
+/* Mobile scroll-hide header synced with sticky search/filter bar */
+@media (max-width: 1023px) {
+  .mobile-header-slide,
+  .mobile-sticky-offset {
+    transform: translate3d(0, var(--mobile-header-shift, 0px), 0);
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pressable,
   .btn-primary,
   .btn-primary::before,
   .btn-secondary,
   .card-actions,
-  .skill-preview {
+  .skill-preview,
+  .mobile-header-slide,
+  .mobile-sticky-offset {
     transition-duration: 0.01ms !important;
     transform: none !important;
   }

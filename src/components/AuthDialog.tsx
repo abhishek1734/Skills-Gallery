@@ -128,16 +128,16 @@ export function AuthDialog({ open, nextPath, onClose }: AuthDialogProps) {
                   id="auth-dialog-title"
                   className="text-[19px] font-medium tracking-tight text-foreground"
                 >
-                  Sign in to Skills Gallery
+                  Log in to Skills Gallery
                 </h2>
                 <p className="mt-1 text-[13.5px] leading-relaxed text-muted">
-                  Like, save, and submit AI skills. No passwords needed.
+                  Like, save, create, and submit AI skills.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close sign-in dialog"
+                aria-label="Close login dialog"
                 className="pressable inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-surface-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 <X size={17} strokeWidth={1.75} aria-hidden="true" />
@@ -174,11 +174,11 @@ export function AuthDialog({ open, nextPath, onClose }: AuthDialogProps) {
               </button>
 
               <a
-                href={`/auth?mode=signup&next=${encodeURIComponent(nextPath || "/")}`}
+                href={`/auth?mode=signin&next=${encodeURIComponent(nextPath || "/")}`}
                 onClick={onClose}
                 className="btn-primary flex w-full items-center justify-center rounded-[10px] px-4 py-2.5 text-[14px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
-                Continue with email
+                Log in with email
               </a>
             </div>
 
@@ -188,9 +188,16 @@ export function AuthDialog({ open, nextPath, onClose }: AuthDialogProps) {
               </p>
             )}
 
-            <p className="mt-5 text-center text-[12px] leading-relaxed text-muted">
-              Same email across Google, GitHub, and email links automatically.
-            </p>
+            <div className="mt-5 border-t border-border pt-4 text-center text-[13px] text-muted">
+              Don&apos;t have an account?{" "}
+              <a
+                href={`/auth?mode=signup&next=${encodeURIComponent(nextPath || "/")}`}
+                onClick={onClose}
+                className="font-medium text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                Sign up / Register
+              </a>
+            </div>
           </motion.div>
         </div>
       )}

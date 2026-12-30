@@ -125,7 +125,7 @@ export function AuthPageClient({
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialMode: AuthMode =
-    searchParams.get("mode") === "signin" ? "signin" : "signup";
+    searchParams.get("mode") === "signup" ? "signup" : "signin";
   const nextPath = searchParams.get("next") || "/";
 
   const [mode, setMode] = useState<AuthMode>(initialMode);

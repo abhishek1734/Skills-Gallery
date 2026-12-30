@@ -611,7 +611,56 @@ export function Sidebar({
   onNotice,
 }: SidebarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const lastScrollYRef = useRef(0);
+  const headerHiddenRef = useRef(false);
   useMenuSound(mobileOpen);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    function setHidden(hidden: boolean) {
+      if (headerHiddenRef.current === hidden) return;
+      headerHiddenRef.current = hidden;
+      root.style.setProperty("--mobile-header-shift", hidden ? "-60px" : "0px");
+    }
+
+    if (mobileOpen) {
+      setHidden(false);
+      return;
+    }
+
+    lastScrollYRef.current = window.scrollY;
+    let ticking = false;
+
+    function onScroll() {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(() => {
+        const y = Math.max(0, window.scrollY);
+        const delta = y - lastScrollYRef.current;
+
+        if (y <= 48) {
+          setHidden(false);
+        } else if (delta > 8) {
+          // Scrolling down the page (thumb swiping up): hide navbar, keep search & filters at top
+          setHidden(true);
+        } else if (delta < -8) {
+          // Scrolling back up toward the top (thumb swiping down): reveal navbar
+          setHidden(false);
+        }
+
+        if (Math.abs(delta) > 8 || y <= 48) {
+          lastScrollYRef.current = y;
+        }
+        ticking = false;
+      });
+    }
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      root.style.setProperty("--mobile-header-shift", "0px");
+    };
+  }, [mobileOpen]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -640,8 +689,8 @@ export function Sidebar({
         />
       </aside>
 
-      {/* Mobile & tablet sticky top header */}
-      <header className="sticky top-0 z-30 flex h-[60px] items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur-md lg:hidden">
+      {/* Mobile & tablet sticky top header (auto-hides on scroll deeper, reveals on scroll toward top) */}
+      <header className="mobile-header-slide sticky top-0 z-30 flex h-[60px] items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur-md lg:hidden">
         <button
           type="button"
           onClick={() => {
