@@ -17,15 +17,26 @@ export function SkillCardSkeletonGrid({ count = 4 }: { count?: number }) {
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
-          className="relative mb-3 aspect-[16/10] w-full break-inside-avoid overflow-hidden rounded-[12px] border border-border/50 bg-surface"
+          className="mb-3.5 break-inside-avoid rounded-[24px] border border-border bg-background p-[9px]"
         >
-          <Skeleton className="h-full w-full rounded-none opacity-65" />
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6">
-            <Skeleton className="h-3.5 w-20 rounded-full bg-background/45" />
-            <Skeleton className="h-5 w-3/5 rounded-[8px] bg-background/45" />
+          <Skeleton className="aspect-[382/210] w-full rounded-[16px]" />
+          <div className="space-y-3.5 px-2 pt-3.5 pb-2">
+            <div className="space-y-1.5">
+              <Skeleton className="h-3.5 w-11/12 rounded-[6px]" />
+              <Skeleton className="h-3.5 w-2/3 rounded-[6px]" />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-7 w-7 rounded-full" />
+                <Skeleton className="h-3.5 w-20 rounded-[6px]" />
+              </div>
+              <div className="flex items-center gap-1">
+                <Skeleton className="h-8 w-12 rounded-[10px]" />
+                <Skeleton className="h-8 w-8 rounded-[10px]" />
+                <Skeleton className="h-8 w-20 rounded-[10px]" />
+              </div>
+            </div>
           </div>
-          <div className="absolute bottom-2.5 left-2.5 h-7 w-7 animate-pulse rounded-full bg-background/60" />
-          <div className="absolute right-2.5 bottom-2.5 h-6 w-20 animate-pulse rounded-full bg-background/60" />
         </div>
       ))}
     </div>

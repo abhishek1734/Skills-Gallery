@@ -813,74 +813,70 @@ export function GalleryClient({
 
             {/* Row 2: Sort dropdown (outside overflow container so menu never clips) + draggable AI agent strip */}
             <div className="order-4 flex w-full basis-full items-center gap-2 min-w-0 xl:pb-1">
-              {category === "All" && (
-                <div className="relative shrink-0">
-                  <button
-                    ref={sortButtonRef}
-                    type="button"
-                    aria-haspopup="menu"
-                    aria-expanded={sortMenuOpen}
-                    onClick={() => setSortMenuOpen((prev) => !prev)}
-                    className="pressable inline-flex shrink-0 items-center gap-1.5 rounded-full bg-chip-active-bg px-3.5 py-1.5 text-[13px] font-medium text-chip-active-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    {sort === "trending" ? (
-                      <Flame size={13} strokeWidth={2} aria-hidden="true" />
-                    ) : sort === "newest" ? (
-                      <Clock size={13} strokeWidth={2} aria-hidden="true" />
-                    ) : (
-                      <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
-                    )}
-                    <span>
-                      {sort === "trending"
-                        ? "Trending"
-                        : sort === "newest"
-                          ? "Newest"
-                          : "Popular"}
-                    </span>
-                    <ChevronDown
-                      size={13.5}
-                      strokeWidth={2}
-                      aria-hidden="true"
-                      className={`transition-transform duration-150 ${sortMenuOpen ? "rotate-180" : ""}`}
-                    />
-                  </button>
-
-                  <MenuModal
-                    open={sortMenuOpen}
-                    onClose={() => setSortMenuOpen(false)}
-                    triggerRef={sortButtonRef}
-                    align="left"
-                    className="z-50 w-[180px]"
-                    items={[
-                      {
-                        id: "popular",
-                        label: "Popular",
-                        icon: <Sparkles size={15} strokeWidth={1.8} aria-hidden="true" />,
-                        onSelect: () => handleSelectSort("popular"),
-                      },
-                      {
-                        id: "trending",
-                        label: "Trending",
-                        icon: <Flame size={15} strokeWidth={1.8} aria-hidden="true" />,
-                        onSelect: () => handleSelectSort("trending"),
-                      },
-                      {
-                        id: "newest",
-                        label: "Newest",
-                        icon: <Clock size={15} strokeWidth={1.8} aria-hidden="true" />,
-                        onSelect: () => handleSelectSort("newest"),
-                      },
-                    ]}
+              <div className="relative shrink-0">
+                <button
+                  ref={sortButtonRef}
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={sortMenuOpen}
+                  onClick={() => setSortMenuOpen((prev) => !prev)}
+                  className="pressable inline-flex shrink-0 items-center gap-1.5 rounded-full bg-chip-active-bg px-3.5 py-1.5 text-[13px] font-medium text-chip-active-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  {sort === "trending" ? (
+                    <Flame size={13} strokeWidth={2} aria-hidden="true" />
+                  ) : sort === "newest" ? (
+                    <Clock size={13} strokeWidth={2} aria-hidden="true" />
+                  ) : (
+                    <Sparkles size={13} strokeWidth={2} aria-hidden="true" />
+                  )}
+                  <span>
+                    {sort === "trending"
+                      ? "Trending"
+                      : sort === "newest"
+                        ? "Newest"
+                        : "Popular"}
+                  </span>
+                  <ChevronDown
+                    size={13.5}
+                    strokeWidth={2}
+                    aria-hidden="true"
+                    className={`transition-transform duration-150 ${sortMenuOpen ? "rotate-180" : ""}`}
                   />
-                </div>
-              )}
+                </button>
 
-              {category === "All" && (
-                <span
-                  aria-hidden="true"
-                  className="mx-0.5 h-4 w-px shrink-0 bg-border"
+                <MenuModal
+                  open={sortMenuOpen}
+                  onClose={() => setSortMenuOpen(false)}
+                  triggerRef={sortButtonRef}
+                  align="left"
+                  className="z-50 w-[180px]"
+                  items={[
+                    {
+                      id: "popular",
+                      label: "Popular",
+                      icon: <Sparkles size={15} strokeWidth={1.8} aria-hidden="true" />,
+                      onSelect: () => handleSelectSort("popular"),
+                    },
+                    {
+                      id: "trending",
+                      label: "Trending",
+                      icon: <Flame size={15} strokeWidth={1.8} aria-hidden="true" />,
+                      onSelect: () => handleSelectSort("trending"),
+                    },
+                    {
+                      id: "newest",
+                      label: "Newest",
+                      icon: <Clock size={15} strokeWidth={1.8} aria-hidden="true" />,
+                      onSelect: () => handleSelectSort("newest"),
+                    },
+                  ]}
                 />
-              )}
+              </div>
+
+              <span
+                aria-hidden="true"
+                className="mx-0.5 h-4 w-px shrink-0 bg-border"
+              />
 
               <div
                 ref={stripRef}

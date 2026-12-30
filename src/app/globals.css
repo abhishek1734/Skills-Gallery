@@ -22,6 +22,26 @@
     0 20px 44px -12px rgba(17, 17, 17, 0.16),
     0 4px 14px -4px rgba(17, 17, 17, 0.08);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --card-bg: #ffffff;
+  --card-border: #dfe2e8;
+  --card-title: #14161c;
+  --card-desc: #545a68;
+  --cat-design: #b01e6b;
+  --cat-coding: #2f43c9;
+  --cat-writing: #146c43;
+  --cat-video: #c2410c;
+  --cat-image: #6d28d9;
+  --cat-research: #0f766e;
+  --cat-marketing: #b45309;
+  --cat-productivity: #334155;
+  --cat-accent-design: #b01e6b;
+  --cat-accent-coding: #2f43c9;
+  --cat-accent-writing: #146c43;
+  --cat-accent-video: #c2410c;
+  --cat-accent-image: #6d28d9;
+  --cat-accent-research: #0f766e;
+  --cat-accent-marketing: #b45309;
+  --cat-accent-productivity: #334155;
   color-scheme: light;
 }
 
@@ -46,6 +66,18 @@
     --menu-shadow:
       0 24px 52px -12px rgba(0, 0, 0, 0.55),
       0 6px 18px -4px rgba(0, 0, 0, 0.35);
+    --card-bg: #141414;
+    --card-border: rgba(223, 226, 232, 0.16);
+    --card-title: #f7f8fc;
+    --card-desc: #aeb1b8;
+    --cat-design: #8e1a58;
+    --cat-coding: #2b3aa6;
+    --cat-writing: #125a39;
+    --cat-video: #9a3412;
+    --cat-image: #5b21b6;
+    --cat-research: #115e59;
+    --cat-marketing: #92400e;
+    --cat-productivity: #1e293b;
     color-scheme: dark;
   }
 }
@@ -70,6 +102,18 @@
   --menu-shadow:
     0 24px 52px -12px rgba(0, 0, 0, 0.55),
     0 6px 18px -4px rgba(0, 0, 0, 0.35);
+  --card-bg: #141414;
+  --card-border: rgba(223, 226, 232, 0.16);
+  --card-title: #f7f8fc;
+  --card-desc: #aeb1b8;
+  --cat-design: #8e1a58;
+  --cat-coding: #2b3aa6;
+  --cat-writing: #125a39;
+  --cat-video: #9a3412;
+  --cat-image: #5b21b6;
+  --cat-research: #115e59;
+  --cat-marketing: #92400e;
+  --cat-productivity: #1e293b;
   color-scheme: dark;
 }
 
@@ -93,6 +137,18 @@
   --menu-shadow:
     0 20px 44px -12px rgba(17, 17, 17, 0.16),
     0 4px 14px -4px rgba(17, 17, 17, 0.08);
+  --card-bg: #ffffff;
+  --card-border: #dfe2e8;
+  --card-title: #14161c;
+  --card-desc: #545a68;
+  --cat-design: #b01e6b;
+  --cat-coding: #2f43c9;
+  --cat-writing: #146c43;
+  --cat-video: #c2410c;
+  --cat-image: #6d28d9;
+  --cat-research: #0f766e;
+  --cat-marketing: #b45309;
+  --cat-productivity: #334155;
   color-scheme: light;
 }
 
@@ -518,6 +574,50 @@ html.theme-transitioning *::after {
   }
 }
 
+/* Redesigned skill card hover elevation, diagonal sheen, and decorative icon motion */
+.skill-card-shell {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  transition:
+    transform 220ms var(--ease-out),
+    box-shadow 220ms var(--ease-out),
+    border-color 220ms ease;
+}
+
+.skill-card-sheen {
+  background: linear-gradient(
+    115deg,
+    transparent 28%,
+    rgba(255, 255, 255, 0.14) 50%,
+    transparent 72%
+  );
+  transform: translateX(-120%);
+  transition: transform 620ms var(--ease-out);
+  pointer-events: none;
+}
+
+.skill-card-hero-icon {
+  transition: transform 320ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .skill-card:hover .skill-card-shell {
+    transform: translateY(-3px);
+    box-shadow:
+      0 14px 30px -14px rgba(17, 17, 17, 0.22),
+      0 4px 10px -6px rgba(17, 17, 17, 0.12);
+    border-color: rgba(59, 70, 242, 0.28);
+  }
+
+  .skill-card:hover .skill-card-sheen {
+    transform: translateX(120%);
+  }
+
+  .skill-card:hover .skill-card-hero-icon {
+    transform: scale(1.08) rotate(-5deg);
+  }
+}
+
 /* Subtle one-shot highlight when /submit auto-fills a field from an uploaded file */
 @keyframes submit-autofill-flash {
   0% {
@@ -541,6 +641,9 @@ html.theme-transitioning *::after {
   .btn-secondary,
   .card-actions,
   .skill-preview,
+  .skill-card-shell,
+  .skill-card-sheen,
+  .skill-card-hero-icon,
   .mobile-header-slide,
   .mobile-sticky-offset {
     transition-duration: 0.01ms !important;
