@@ -17,10 +17,10 @@ export function SkillCardSkeletonGrid({ count = 4 }: { count?: number }) {
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
-          className="mb-3.5 break-inside-avoid rounded-[24px] border border-border bg-background p-[9px]"
+          className="mb-3.5 break-inside-avoid rounded-[14px] border border-border bg-background p-[6px]"
         >
-          <Skeleton className="aspect-[382/210] w-full rounded-[16px]" />
-          <div className="space-y-3.5 px-2 pt-3.5 pb-2">
+          <Skeleton className="aspect-[382/210] w-full rounded-[9px]" />
+          <div className="space-y-3 px-2 pt-3 pb-1.5">
             <div className="space-y-1.5">
               <Skeleton className="h-3.5 w-11/12 rounded-[6px]" />
               <Skeleton className="h-3.5 w-2/3 rounded-[6px]" />

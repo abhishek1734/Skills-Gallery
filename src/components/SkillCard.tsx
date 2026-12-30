@@ -3,7 +3,7 @@
 import { Bookmark, Check, Copy, Heart, Star } from "lucide-react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SkillWithAuthor } from "@/lib/skills";
 import { useInteractions } from "@/components/InteractionsProvider";
 import { AgentIcon } from "@/components/AgentIcon";
@@ -15,6 +15,49 @@ interface SkillCardProps {
   skill: SkillWithAuthor;
   index?: number;
   onNotice?: (message: string) => void;
+}
+
+interface CardMedia {
+  url: string;
+  type: "image" | "video";
+}
+
+// Shared client-side cache so identical repos share one request across cards & tabs
+const clientMediaCache = new Map<string, CardMedia | null>();
+const inflightMedia = new Map<string, Promise<CardMedia | null>>();
+
+function fetchCardMediaCached(
+  repo: string | null | undefined,
+  url: string | null | undefined,
+  path: string | null | undefined
+): Promise<CardMedia | null> {
+  const key = `${repo ?? ""}|${url ?? ""}|${path ?? ""}`;
+  if (clientMediaCache.has(key)) {
+    return Promise.resolve(clientMediaCache.get(key) ?? null);
+  }
+  const existing = inflightMedia.get(key);
+  if (existing) return existing;
+
+  const qs = new URLSearchParams();
+  if (repo) qs.set("repo", repo);
+  if (url) qs.set("url", url);
+  if (path) qs.set("path", path);
+
+  const req = fetch(`/api/skills/media?${qs.toString()}`)
+    .then(async (res) => {
+      if (!res.ok) return null;
+      const data = (await res.json()) as { media?: CardMedia | null };
+      const media = data.media?.url ? data.media : null;
+      clientMediaCache.set(key, media);
+      return media;
+    })
+    .catch(() => null)
+    .finally(() => {
+      inflightMedia.delete(key);
+    });
+
+  inflightMedia.set(key, req);
+  return req;
 }
 
 function formatStars(count: number): string {
@@ -77,8 +120,18 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
+  const cardRef = useRef<HTMLElement | null>(null);
   const [copied, setCopied] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [mediaFailed, setMediaFailed] = useState(false);
+
+  const cacheKey = `${skill.source_repo ?? ""}|${skill.source_url ?? ""}|${skill.skill_path ?? ""}`;
+  const [discoveredMedia, setDiscoveredMedia] = useState<CardMedia | null>(() =>
+    !skill.preview_url && clientMediaCache.has(cacheKey)
+      ? (clientMediaCache.get(cacheKey) ?? null)
+      : null
+  );
+
   const { isLiked, isSaved, getLikeCount, toggleLike, toggleSave } =
     useInteractions();
 
@@ -86,9 +139,57 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
   const saved = isSaved(skill.id);
   const displayLikes = getLikeCount(skill.id, skill.like_count);
   const creator = getCreatorMeta(skill);
-  const hasMedia = Boolean(skill.preview_url);
   const starCount =
     typeof skill.stars === "number" && skill.stars > 0 ? skill.stars : 0;
+
+  // Lazy-fetch thumbnail/GIF/video/banner from GitHub README when card nears viewport
+  useEffect(() => {
+    if (skill.preview_url) return;
+    const hasGithubSource = Boolean(
+      skill.source_repo ||
+        (skill.source_url && /github\.com\//i.test(skill.source_url))
+    );
+    if (!hasGithubSource) return;
+    if (clientMediaCache.has(cacheKey)) return;
+
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+
+    let cancelled = false;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        observer.disconnect();
+        void fetchCardMediaCached(
+          skill.source_repo,
+          skill.source_url,
+          skill.skill_path
+        ).then((media) => {
+          if (!cancelled && media) {
+            setDiscoveredMedia(media);
+          }
+        });
+      },
+      { rootMargin: "220px 0px" }
+    );
+
+    observer.observe(el);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [cacheKey, skill.preview_url, skill.skill_path, skill.source_repo, skill.source_url]);
+
+  const activeMedia: CardMedia | null = mediaFailed
+    ? null
+    : skill.preview_url
+      ? {
+          url: skill.preview_url,
+          type: skill.preview_type === "video" ? "video" : "image",
+        }
+      : discoveredMedia;
+
+  const hasMedia = Boolean(activeMedia);
 
   const summaryText =
     skill.summary?.trim() ||
@@ -152,6 +253,7 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
 
   return (
     <motion.article
+      ref={cardRef}
       initial={{ opacity: 0, y: 16 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: "some" }}
@@ -162,44 +264,47 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
       }}
       className="skill-card group mb-3.5 break-inside-avoid"
     >
-      <div className="skill-card-shell flex flex-col rounded-[24px] p-[9px]">
-        {/* Top neutral hero block (382×210 proportion with rx=16) */}
+      <div className="skill-card-shell flex flex-col rounded-[14px] p-[6px]">
+        {/* Top inner container (tight concentric rounded-[9px]) with fetched GitHub media or neutral fallback */}
         <Link
           href={`/skills/${skill.slug}`}
           prefetch={false}
           aria-label={`View ${skill.title}`}
-          className={`relative block aspect-[382/210] w-full overflow-hidden rounded-[16px] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary ${
+          className={`relative block aspect-[382/210] w-full overflow-hidden rounded-[9px] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary ${
             hasMedia
-              ? ""
+              ? "bg-[var(--card-hero-bg)]"
               : "border border-[var(--card-hero-border)] bg-[var(--card-hero-bg)]"
           }`}
         >
-          {skill.preview_type === "video" && skill.preview_url ? (
+          {activeMedia?.type === "video" ? (
             <>
               <video
-                src={skill.preview_url}
+                src={activeMedia.url}
                 muted
                 loop
+                autoPlay
                 playsInline
                 preload="metadata"
+                onError={() => setMediaFailed(true)}
                 className="skill-preview absolute inset-0 h-full w-full object-cover"
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-black/30"
+                className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/35"
               />
             </>
-          ) : skill.preview_url ? (
+          ) : activeMedia?.type === "image" ? (
             <>
               <img
-                src={skill.preview_url}
+                src={activeMedia.url}
                 alt={skill.title}
+                onError={() => setMediaFailed(true)}
                 className="skill-preview absolute inset-0 h-full w-full object-cover"
                 loading="lazy"
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-black/30"
+                className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/35"
               />
             </>
           ) : null}
@@ -211,13 +316,13 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
           />
 
           {/* Top row: category label (left) + GitHub stars pill (right) */}
-          <div className="relative z-10 flex h-full flex-col justify-between p-[18px]">
+          <div className="relative z-10 flex h-full flex-col justify-between p-[14px]">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span
-                  className={`text-[13px] font-medium tracking-[-0.01em] ${
+                  className={`rounded-full text-[12.5px] font-medium tracking-[-0.01em] ${
                     hasMedia
-                      ? "text-white/95"
+                      ? "bg-black/40 px-2 py-0.5 text-white/95 backdrop-blur-xs"
                       : "text-[var(--card-hero-muted)]"
                   }`}
                 >
@@ -263,8 +368,8 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
             {/* Bottom row: skill title (left) + compatible agents pill (right) */}
             <div className="flex items-end justify-between gap-3">
               <h3
-                className={`line-clamp-2 max-w-[82%] text-[21px] font-semibold leading-[1.08] tracking-[-0.025em] sm:text-[22px] ${
-                  hasMedia ? "text-white" : "text-[var(--card-hero-title)]"
+                className={`line-clamp-2 max-w-[82%] text-[20px] font-semibold leading-[1.1] tracking-[-0.025em] sm:text-[21px] ${
+                  hasMedia ? "text-white drop-shadow-xs" : "text-[var(--card-hero-title)]"
                 }`}
               >
                 {skill.title}
@@ -275,7 +380,7 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
                   aria-label={`Compatible agents: ${cardAgents.join(", ")}`}
                   className={`pointer-events-none flex shrink-0 items-center gap-1 rounded-full px-2 py-1 backdrop-blur-xs ${
                     hasMedia
-                      ? "bg-black/25 text-white"
+                      ? "bg-black/35 text-white"
                       : "border border-border bg-background/85 text-foreground"
                   }`}
                 >
@@ -308,7 +413,7 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
         </Link>
 
         {/* Bottom description + author + existing Like / Save / Copy skill buttons */}
-        <div className="flex flex-1 flex-col justify-between gap-3.5 px-2 pt-3.5 pb-2">
+        <div className="flex flex-1 flex-col justify-between gap-3 px-2 pt-3 pb-1.5">
           <Link
             href={`/skills/${skill.slug}`}
             prefetch={false}

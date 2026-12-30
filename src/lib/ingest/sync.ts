@@ -13,6 +13,7 @@ import {
   fetchSkillsShList,
   type SkillsShListItem,
 } from "@/lib/ingest/skills-sh";
+import { fetchGithubSkillMedia } from "@/lib/github-media";
 import { fetchSkillsMpSupplement } from "@/lib/ingest/skillsmp";
 import type { AuditDetail, AuditStatus } from "@/types/database";
 
@@ -345,8 +346,18 @@ export async function runDailySkillsSync(options: SyncOptions = {}): Promise<{
     repoMetaCache.set(repo, meta);
   });
 
+  const repoMediaCache = new Map<
+    string,
+    { url: string; type: "image" | "video" } | null
+  >();
+  await runInBatches(uniqueRepos, 8, async (repo) => {
+    const media = await fetchGithubSkillMedia({ sourceRepo: repo });
+    repoMediaCache.set(repo, media);
+  });
+
   const rowsToUpsert = Array.from(candidatesByKey.values()).map((candidate) => {
     const ghMeta = repoMetaCache.get(candidate.sourceRepo) ?? {};
+    const discoveredMedia = repoMediaCache.get(candidate.sourceRepo) ?? null;
     const license = candidate.license ?? ghMeta.license ?? null;
     const stars = Math.max(candidate.stars, ghMeta.stars ?? 0);
     const repoUpdatedAt = candidate.repoUpdatedAt ?? ghMeta.updatedAt ?? null;
@@ -398,7 +409,10 @@ export async function runDailySkillsSync(options: SyncOptions = {}): Promise<{
       category,
       tags: candidate.tags.slice(0, 8),
       instructions: instructionsToStore,
-      preview_type: "artwork" as const,
+      preview_url: discoveredMedia?.url ?? null,
+      preview_type: discoveredMedia
+        ? discoveredMedia.type
+        : ("artwork" as const),
       compatible_tools:
         compatibleTools.length > 0 ? compatibleTools : ["Claude Code"],
       author_name: candidate.authorName,
