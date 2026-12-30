@@ -12,11 +12,12 @@ import {
   Megaphone,
   PenTool,
   Search,
+  Star,
   Zap,
 } from "lucide-react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { useState, type ComponentType } from "react";
+import { useState } from "react";
 import type { SkillWithAuthor } from "@/lib/skills";
 import type { SkillCategory } from "@/types/database";
 import { useInteractions } from "@/components/InteractionsProvider";
@@ -31,59 +32,33 @@ interface SkillCardProps {
   onNotice?: (message: string) => void;
 }
 
-interface CategoryVisual {
-  bgVar: string;
-  accentVar: string;
-  Icon: ComponentType<{ size?: number; strokeWidth?: number; className?: string; "aria-hidden"?: boolean | "true" | "false" }>;
+function CategoryHeroIcon({ category }: { category: string }) {
+  switch (category as SkillCategory) {
+    case "Design":
+      return <PenTool size={64} strokeWidth={1.35} aria-hidden="true" />;
+    case "Coding":
+      return <Code2 size={64} strokeWidth={1.35} aria-hidden="true" />;
+    case "Writing":
+      return <Feather size={64} strokeWidth={1.35} aria-hidden="true" />;
+    case "Video Editing":
+      return <Film size={64} strokeWidth={1.35} aria-hidden="true" />;
+    case "Image Editing":
+      return <ImageIcon size={64} strokeWidth={1.35} aria-hidden="true" />;
+    case "Research":
+      return <Search size={64} strokeWidth={1.35} aria-hidden="true" />;
+    case "Marketing":
+      return <Megaphone size={64} strokeWidth={1.35} aria-hidden="true" />;
+    default:
+      return <Zap size={64} strokeWidth={1.35} aria-hidden="true" />;
+  }
 }
 
-const CATEGORY_VISUALS: Record<SkillCategory, CategoryVisual> = {
-  Design: {
-    bgVar: "var(--cat-design)",
-    accentVar: "var(--cat-accent-design)",
-    Icon: PenTool,
-  },
-  Coding: {
-    bgVar: "var(--cat-coding)",
-    accentVar: "var(--cat-accent-coding)",
-    Icon: Code2,
-  },
-  Writing: {
-    bgVar: "var(--cat-writing)",
-    accentVar: "var(--cat-accent-writing)",
-    Icon: Feather,
-  },
-  "Video Editing": {
-    bgVar: "var(--cat-video)",
-    accentVar: "var(--cat-accent-video)",
-    Icon: Film,
-  },
-  "Image Editing": {
-    bgVar: "var(--cat-image)",
-    accentVar: "var(--cat-accent-image)",
-    Icon: ImageIcon,
-  },
-  Research: {
-    bgVar: "var(--cat-research)",
-    accentVar: "var(--cat-accent-research)",
-    Icon: Search,
-  },
-  Marketing: {
-    bgVar: "var(--cat-marketing)",
-    accentVar: "var(--cat-accent-marketing)",
-    Icon: Megaphone,
-  },
-  Productivity: {
-    bgVar: "var(--cat-productivity)",
-    accentVar: "var(--cat-accent-productivity)",
-    Icon: Zap,
-  },
-};
-
-function getCategoryVisual(category: string): CategoryVisual {
-  return (
-    CATEGORY_VISUALS[category as SkillCategory] ?? CATEGORY_VISUALS.Productivity
-  );
+function formatStars(count: number): string {
+  if (count >= 1000) {
+    const val = count / 1000;
+    return `${val >= 10 ? val.toFixed(0) : val.toFixed(1).replace(/\.0$/, "")}k`;
+  }
+  return String(count);
 }
 
 function getCreatorMeta(skill: SkillWithAuthor): {
@@ -147,8 +122,9 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
   const saved = isSaved(skill.id);
   const displayLikes = getLikeCount(skill.id, skill.like_count);
   const creator = getCreatorMeta(skill);
-  const visual = getCategoryVisual(skill.category);
-  const HeroIcon = visual.Icon;
+  const hasMedia = Boolean(skill.preview_url);
+  const starCount =
+    typeof skill.stars === "number" && skill.stars > 0 ? skill.stars : 0;
 
   const summaryText =
     skill.summary?.trim() ||
@@ -223,15 +199,16 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
       className="skill-card group mb-3.5 break-inside-avoid"
     >
       <div className="skill-card-shell flex flex-col rounded-[24px] p-[9px]">
-        {/* Top rounded hero block (matches 382×210 proportion with rx=16) */}
+        {/* Top neutral hero block (382×210 proportion with rx=16) */}
         <Link
           href={`/skills/${skill.slug}`}
           prefetch={false}
           aria-label={`View ${skill.title}`}
-          style={
-            skill.preview_url ? undefined : { backgroundColor: visual.bgVar }
-          }
-          className="relative block aspect-[382/210] w-full overflow-hidden rounded-[16px] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+          className={`relative block aspect-[382/210] w-full overflow-hidden rounded-[16px] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary ${
+            hasMedia
+              ? ""
+              : "border border-[var(--card-hero-border)] bg-[var(--card-hero-bg)]"
+          }`}
         >
           {skill.preview_type === "video" && skill.preview_url ? (
             <>
@@ -245,7 +222,7 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-black/25"
+                className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-black/30"
               />
             </>
           ) : skill.preview_url ? (
@@ -258,19 +235,16 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
               />
               <div
                 aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-black/25"
+                className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-black/30"
               />
             </>
           ) : (
-            <>
-              {/* Decorative line-art category icon at top-right */}
-              <div
-                aria-hidden="true"
-                className="skill-card-hero-icon pointer-events-none absolute top-5 right-5 text-white/[0.22]"
-              >
-                <HeroIcon size={64} strokeWidth={1.35} />
-              </div>
-            </>
+            <div
+              aria-hidden="true"
+              className="skill-card-hero-icon pointer-events-none absolute top-11 right-5 text-[var(--card-hero-icon)]"
+            >
+              <CategoryHeroIcon category={skill.category} />
+            </div>
           )}
 
           {/* Subtle diagonal sheen sweeping across the hero on hover */}
@@ -279,40 +253,94 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
             className="skill-card-sheen absolute inset-0"
           />
 
-          {/* Top-left category label + Bottom-left bold white skill title */}
+          {/* Top row: category label (left) + GitHub stars pill (right) */}
           <div className="relative z-10 flex h-full flex-col justify-between p-[18px]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 text-[13px] font-medium tracking-[-0.01em] text-white/95">
-                {skill.category}
-              </span>
-              {skill.is_sample && (
-                <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10.5px] font-medium text-white backdrop-blur-xs">
-                  Sample
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`text-[13px] font-medium tracking-[-0.01em] ${
+                    hasMedia
+                      ? "text-white/95"
+                      : "text-[var(--card-hero-muted)]"
+                  }`}
+                >
+                  {skill.category}
+                </span>
+                {skill.is_sample && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                      hasMedia
+                        ? "bg-white/20 text-white backdrop-blur-xs"
+                        : "bg-background/80 text-[var(--card-hero-muted)] ring-1 ring-border"
+                    }`}
+                  >
+                    Sample
+                  </span>
+                )}
+              </div>
+
+              {starCount > 0 && (
+                <span
+                  title={`${starCount.toLocaleString()} GitHub stars`}
+                  aria-label={`${starCount.toLocaleString()} GitHub stars`}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11.5px] font-semibold tabular-nums ${
+                    hasMedia
+                      ? "border-amber-300/40 bg-black/45 text-amber-200 backdrop-blur-xs"
+                      : "border-[var(--card-star-border)] bg-[var(--card-star-bg)] text-[var(--card-star-fg)]"
+                  }`}
+                >
+                  <Star
+                    size={11}
+                    strokeWidth={2}
+                    fill="currentColor"
+                    style={
+                      hasMedia ? undefined : { color: "var(--card-star-icon)" }
+                    }
+                    aria-hidden="true"
+                  />
+                  <span>{formatStars(starCount)}</span>
                 </span>
               )}
             </div>
 
+            {/* Bottom row: skill title (left) + compatible agents pill (right) */}
             <div className="flex items-end justify-between gap-3">
-              <h3 className="line-clamp-2 max-w-[82%] text-[21px] font-semibold leading-[1.08] tracking-[-0.025em] text-white sm:text-[22px]">
+              <h3
+                className={`line-clamp-2 max-w-[82%] text-[21px] font-semibold leading-[1.08] tracking-[-0.025em] sm:text-[22px] ${
+                  hasMedia ? "text-white" : "text-[var(--card-hero-title)]"
+                }`}
+              >
                 {skill.title}
               </h3>
 
               {cardAgents.length > 0 && (
                 <div
                   aria-label={`Compatible agents: ${cardAgents.join(", ")}`}
-                  className="pointer-events-none flex shrink-0 items-center gap-1 rounded-full bg-black/20 px-2 py-1 text-white backdrop-blur-xs"
+                  className={`pointer-events-none flex shrink-0 items-center gap-1 rounded-full px-2 py-1 backdrop-blur-xs ${
+                    hasMedia
+                      ? "bg-black/25 text-white"
+                      : "border border-border bg-background/85 text-foreground"
+                  }`}
                 >
                   {cardAgents.slice(0, 3).map((agent) => (
                     <span
                       key={agent}
                       title={agent}
-                      className="inline-flex rounded-full bg-white/90 p-0.5 text-[#14161c]"
+                      className={`inline-flex rounded-full p-0.5 ${
+                        hasMedia ? "bg-white/90 text-[#14161c]" : ""
+                      }`}
                     >
                       <AgentIcon agent={agent} size={12} />
                     </span>
                   ))}
                   {cardAgents.length > 3 && (
-                    <span className="px-0.5 text-[10.5px] font-medium tabular-nums text-white/95">
+                    <span
+                      className={`px-0.5 text-[10.5px] font-medium tabular-nums ${
+                        hasMedia
+                          ? "text-white/95"
+                          : "text-[var(--card-hero-muted)]"
+                      }`}
+                    >
                       +{cardAgents.length - 3}
                     </span>
                   )}
@@ -342,7 +370,7 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
                 style={
                   creator.avatarUrl && !avatarFailed
                     ? undefined
-                    : { backgroundColor: visual.accentVar }
+                    : { backgroundColor: "var(--card-avatar-bg)" }
                 }
                 className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full text-[11.5px] font-semibold text-white"
               >
@@ -365,7 +393,7 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
               </span>
             </div>
 
-            {/* Existing Like, Save, and Copy skill actions */}
+            {/* Existing Like, Save, and Copy skill (secondary default → primary on hover) */}
             <div className="flex shrink-0 items-center gap-1">
               <button
                 type="button"
@@ -419,10 +447,11 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
               <button
                 type="button"
                 data-no-sound
+                data-copied={copied ? "true" : "false"}
                 onClick={handleCopy}
                 aria-label={`Copy ${skill.title} skill`}
                 title={copied ? "Copied" : "Copy skill"}
-                className="btn-primary inline-flex h-8 items-center gap-1.5 px-2.5 text-[12px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="btn-copy-skill inline-flex h-8 items-center gap-1.5 px-2.5 text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               >
                 {copied ? (
                   <Check size={12.5} strokeWidth={2.25} aria-hidden="true" />

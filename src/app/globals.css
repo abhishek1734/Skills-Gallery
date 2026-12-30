@@ -26,22 +26,16 @@
   --card-border: #dfe2e8;
   --card-title: #14161c;
   --card-desc: #545a68;
-  --cat-design: #b01e6b;
-  --cat-coding: #2f43c9;
-  --cat-writing: #146c43;
-  --cat-video: #c2410c;
-  --cat-image: #6d28d9;
-  --cat-research: #0f766e;
-  --cat-marketing: #b45309;
-  --cat-productivity: #334155;
-  --cat-accent-design: #b01e6b;
-  --cat-accent-coding: #2f43c9;
-  --cat-accent-writing: #146c43;
-  --cat-accent-video: #c2410c;
-  --cat-accent-image: #6d28d9;
-  --cat-accent-research: #0f766e;
-  --cat-accent-marketing: #b45309;
-  --cat-accent-productivity: #334155;
+  --card-hero-bg: #f3f4f7;
+  --card-hero-border: rgba(17, 17, 17, 0.06);
+  --card-hero-title: #14161c;
+  --card-hero-muted: #5a6173;
+  --card-hero-icon: rgba(20, 22, 28, 0.07);
+  --card-avatar-bg: #232732;
+  --card-star-bg: #fef9e7;
+  --card-star-border: #f5dfa0;
+  --card-star-fg: #926204;
+  --card-star-icon: #eab308;
   color-scheme: light;
 }
 
@@ -67,17 +61,19 @@
       0 24px 52px -12px rgba(0, 0, 0, 0.55),
       0 6px 18px -4px rgba(0, 0, 0, 0.35);
     --card-bg: #141414;
-    --card-border: rgba(223, 226, 232, 0.16);
+    --card-border: rgba(223, 226, 232, 0.14);
     --card-title: #f7f8fc;
     --card-desc: #aeb1b8;
-    --cat-design: #8e1a58;
-    --cat-coding: #2b3aa6;
-    --cat-writing: #125a39;
-    --cat-video: #9a3412;
-    --cat-image: #5b21b6;
-    --cat-research: #115e59;
-    --cat-marketing: #92400e;
-    --cat-productivity: #1e293b;
+    --card-hero-bg: #1e2026;
+    --card-hero-border: rgba(255, 255, 255, 0.06);
+    --card-hero-title: #f7f8fc;
+    --card-hero-muted: #9aa2b8;
+    --card-hero-icon: rgba(255, 255, 255, 0.07);
+    --card-avatar-bg: #2e3340;
+    --card-star-bg: rgba(234, 179, 8, 0.14);
+    --card-star-border: rgba(250, 204, 21, 0.28);
+    --card-star-fg: #fcd34d;
+    --card-star-icon: #fbbf24;
     color-scheme: dark;
   }
 }
@@ -103,17 +99,19 @@
     0 24px 52px -12px rgba(0, 0, 0, 0.55),
     0 6px 18px -4px rgba(0, 0, 0, 0.35);
   --card-bg: #141414;
-  --card-border: rgba(223, 226, 232, 0.16);
+  --card-border: rgba(223, 226, 232, 0.14);
   --card-title: #f7f8fc;
   --card-desc: #aeb1b8;
-  --cat-design: #8e1a58;
-  --cat-coding: #2b3aa6;
-  --cat-writing: #125a39;
-  --cat-video: #9a3412;
-  --cat-image: #5b21b6;
-  --cat-research: #115e59;
-  --cat-marketing: #92400e;
-  --cat-productivity: #1e293b;
+  --card-hero-bg: #1e2026;
+  --card-hero-border: rgba(255, 255, 255, 0.06);
+  --card-hero-title: #f7f8fc;
+  --card-hero-muted: #9aa2b8;
+  --card-hero-icon: rgba(255, 255, 255, 0.07);
+  --card-avatar-bg: #2e3340;
+  --card-star-bg: rgba(234, 179, 8, 0.14);
+  --card-star-border: rgba(250, 204, 21, 0.28);
+  --card-star-fg: #fcd34d;
+  --card-star-icon: #fbbf24;
   color-scheme: dark;
 }
 
@@ -141,14 +139,16 @@
   --card-border: #dfe2e8;
   --card-title: #14161c;
   --card-desc: #545a68;
-  --cat-design: #b01e6b;
-  --cat-coding: #2f43c9;
-  --cat-writing: #146c43;
-  --cat-video: #c2410c;
-  --cat-image: #6d28d9;
-  --cat-research: #0f766e;
-  --cat-marketing: #b45309;
-  --cat-productivity: #334155;
+  --card-hero-bg: #f3f4f7;
+  --card-hero-border: rgba(17, 17, 17, 0.06);
+  --card-hero-title: #14161c;
+  --card-hero-muted: #5a6173;
+  --card-hero-icon: rgba(20, 22, 28, 0.07);
+  --card-avatar-bg: #232732;
+  --card-star-bg: #fef9e7;
+  --card-star-border: #f5dfa0;
+  --card-star-fg: #926204;
+  --card-star-icon: #eab308;
   color-scheme: light;
 }
 
@@ -600,13 +600,46 @@ html.theme-transitioning *::after {
   transition: transform 320ms var(--ease-out);
 }
 
+/* Copy skill button: secondary at rest, primary style on hover/focus/copied */
+.btn-copy-skill {
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 1px 2px rgba(17, 17, 17, 0.06);
+  transition:
+    transform 150ms var(--ease-out),
+    background 180ms ease,
+    color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.btn-copy-skill:active {
+  transform: scale(0.97);
+}
+
+.btn-copy-skill[data-copied="true"],
+.btn-copy-skill:focus-visible {
+  background: linear-gradient(180deg, #525dff 0%, #3b46f2 52%, #2936e0 100%);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -1.5px 0 rgba(17, 24, 96, 0.34),
+    0 1px 2px rgba(17, 17, 17, 0.14),
+    0 6px 18px -4px rgba(59, 70, 242, 0.46);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .skill-card:hover .skill-card-shell {
     transform: translateY(-3px);
     box-shadow:
-      0 14px 30px -14px rgba(17, 17, 17, 0.22),
-      0 4px 10px -6px rgba(17, 17, 17, 0.12);
-    border-color: rgba(59, 70, 242, 0.28);
+      0 14px 30px -14px rgba(17, 17, 17, 0.18),
+      0 4px 10px -6px rgba(17, 17, 17, 0.08);
+    border-color: rgba(59, 70, 242, 0.24);
   }
 
   .skill-card:hover .skill-card-sheen {
@@ -615,6 +648,18 @@ html.theme-transitioning *::after {
 
   .skill-card:hover .skill-card-hero-icon {
     transform: scale(1.08) rotate(-5deg);
+  }
+
+  .skill-card:hover .btn-copy-skill,
+  .btn-copy-skill:hover {
+    background: linear-gradient(180deg, #525dff 0%, #3b46f2 52%, #2936e0 100%);
+    color: #ffffff;
+    border-color: transparent;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.42),
+      inset 0 -1.5px 0 rgba(17, 24, 96, 0.34),
+      0 1px 2px rgba(17, 17, 17, 0.14),
+      0 6px 18px -4px rgba(59, 70, 242, 0.46);
   }
 }
 
