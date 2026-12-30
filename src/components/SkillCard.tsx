@@ -1,25 +1,10 @@
 "use client";
 
-import {
-  Bookmark,
-  Check,
-  Code2,
-  Copy,
-  Feather,
-  Film,
-  Heart,
-  Image as ImageIcon,
-  Megaphone,
-  PenTool,
-  Search,
-  Star,
-  Zap,
-} from "lucide-react";
+import { Bookmark, Check, Copy, Heart, Star } from "lucide-react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { useState } from "react";
 import type { SkillWithAuthor } from "@/lib/skills";
-import type { SkillCategory } from "@/types/database";
 import { useInteractions } from "@/components/InteractionsProvider";
 import { AgentIcon } from "@/components/AgentIcon";
 import { SUPPORTED_AGENTS, type SupportedAgent } from "@/lib/agents";
@@ -30,27 +15,6 @@ interface SkillCardProps {
   skill: SkillWithAuthor;
   index?: number;
   onNotice?: (message: string) => void;
-}
-
-function CategoryHeroIcon({ category }: { category: string }) {
-  switch (category as SkillCategory) {
-    case "Design":
-      return <PenTool size={64} strokeWidth={1.35} aria-hidden="true" />;
-    case "Coding":
-      return <Code2 size={64} strokeWidth={1.35} aria-hidden="true" />;
-    case "Writing":
-      return <Feather size={64} strokeWidth={1.35} aria-hidden="true" />;
-    case "Video Editing":
-      return <Film size={64} strokeWidth={1.35} aria-hidden="true" />;
-    case "Image Editing":
-      return <ImageIcon size={64} strokeWidth={1.35} aria-hidden="true" />;
-    case "Research":
-      return <Search size={64} strokeWidth={1.35} aria-hidden="true" />;
-    case "Marketing":
-      return <Megaphone size={64} strokeWidth={1.35} aria-hidden="true" />;
-    default:
-      return <Zap size={64} strokeWidth={1.35} aria-hidden="true" />;
-  }
 }
 
 function formatStars(count: number): string {
@@ -238,14 +202,7 @@ export function SkillCard({ skill, index = 0, onNotice }: SkillCardProps) {
                 className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-black/30"
               />
             </>
-          ) : (
-            <div
-              aria-hidden="true"
-              className="skill-card-hero-icon pointer-events-none absolute top-11 right-5 text-[var(--card-hero-icon)]"
-            >
-              <CategoryHeroIcon category={skill.category} />
-            </div>
-          )}
+          ) : null}
 
           {/* Subtle diagonal sheen sweeping across the hero on hover */}
           <div

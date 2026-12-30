@@ -596,10 +596,6 @@ html.theme-transitioning *::after {
   pointer-events: none;
 }
 
-.skill-card-hero-icon {
-  transition: transform 320ms var(--ease-out);
-}
-
 /* Copy skill button: secondary at rest, primary style on hover/focus/copied */
 .btn-copy-skill {
   border-radius: 10px;
@@ -646,10 +642,6 @@ html.theme-transitioning *::after {
     transform: translateX(120%);
   }
 
-  .skill-card:hover .skill-card-hero-icon {
-    transform: scale(1.08) rotate(-5deg);
-  }
-
   .skill-card:hover .btn-copy-skill,
   .btn-copy-skill:hover {
     background: linear-gradient(180deg, #525dff 0%, #3b46f2 52%, #2936e0 100%);
@@ -688,7 +680,6 @@ html.theme-transitioning *::after {
   .skill-preview,
   .skill-card-shell,
   .skill-card-sheen,
-  .skill-card-hero-icon,
   .mobile-header-slide,
   .mobile-sticky-offset {
     transition-duration: 0.01ms !important;
