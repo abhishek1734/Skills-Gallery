@@ -1,66 +1,583 @@
 "use client";
 
-import { CheckCircle2, ImagePlus, Loader2, X } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  FileCode2,
+  FileText,
+  FolderOpen,
+  ImagePlus,
+  Loader2,
+  ShieldAlert,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
-import { createClient } from "@/lib/supabase/client";
-import { SKILL_CATEGORIES, type SkillCategory } from "@/types/database";
-import { SUPPORTED_AGENTS, type SupportedAgent } from "@/lib/agents";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AgentIcon } from "@/components/AgentIcon";
 import { useAuth } from "@/components/AuthProvider";
 import { Skeleton } from "@/components/Skeletons";
+import { SupportingFilesManager } from "@/components/SupportingFilesManager";
+import { SUPPORTED_AGENTS, type SupportedAgent } from "@/lib/agents";
+import {
+  MAX_BUNDLE_FILES,
+  MAX_TOTAL_IMPORT_BYTES,
+  formatBytes,
+  parseImportedSkillMd,
+  titleFromSlug,
+  type SupportingFileItem,
+} from "@/lib/skill-draft";
+import { createClient } from "@/lib/supabase/client";
+import { readSkillZipBytes } from "@/lib/zip-reader";
+import { SKILL_CATEGORIES, type SkillCategory } from "@/types/database";
 
-const MAX_FILE_BYTES = 2 * 1024 * 1024; // 2 MB
-const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
+const ALLOWED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const SUBMIT_DRAFT_KEY = "skills-gallery:submit-draft:v1";
+const LICENSE_OPTIONS = [
+  "MIT",
+  "Apache-2.0",
+  "ISC",
+  "CC-BY-4.0",
+  "BSD-3-Clause",
+  "GPL-3.0",
+  "Custom / Attribution",
+  "Not specified",
+];
+
+type SubmitMode = "upload" | "paste";
+type AgentSelection = SupportedAgent | "Not sure / untested";
+
+interface SubmitDraft {
+  version: 1;
+  savedAt: number;
+  mode: SubmitMode;
+  title: string;
+  category: string;
+  description: string;
+  tagsText: string;
+  instructions: string;
+  exampleOutput: string;
+  sourceUrl: string;
+  license: string;
+  authorName: string;
+  selectedAgents: string[];
+  showOtherAgent: boolean;
+  otherAgentsText: string;
+  supportingFiles: SupportingFileItem[];
+  hadUploadedFiles?: boolean;
+}
+
+interface PendingImportPayload {
+  title: string;
+  description: string;
+  instructions: string;
+  exampleOutput: string;
+  supportingFiles: SupportingFileItem[];
+  sourceLabel: string;
+  skippedFiles: string[];
+}
+
+type FieldErrors = Partial<
+  Record<
+    | "title"
+    | "category"
+    | "description"
+    | "instructions"
+    | "sourceUrl"
+    | "rightToShare"
+    | "previewImage",
+    string
+  >
+>;
+
+function loadSubmitDraft(): SubmitDraft | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(SUBMIT_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SubmitDraft>;
+    if (!parsed || parsed.version !== 1) return null;
+    return parsed as SubmitDraft;
+  } catch {
+    return null;
+  }
+}
+
+function saveSubmitDraft(draft: SubmitDraft): boolean {
+  if (typeof window === "undefined") return false;
+  const uploadedCount = draft.supportingFiles.filter(
+    (f) => f.source === "uploaded" || f.kind === "binary"
+  ).length;
+  const persisted: SubmitDraft = {
+    ...draft,
+    hadUploadedFiles: Boolean(draft.hadUploadedFiles || uploadedCount > 0),
+    supportingFiles: draft.supportingFiles.filter(
+      (f) => f.source !== "uploaded" && f.kind !== "binary"
+    ),
+  };
+  try {
+    window.localStorage.setItem(SUBMIT_DRAFT_KEY, JSON.stringify(persisted));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearSubmitDraft(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(SUBMIT_DRAFT_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const INPUT_CLASS =
+  "min-h-[44px] w-full rounded-[10px] border border-input-border bg-background px-3.5 py-2.5 text-[14px] text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+
+const INPUT_ERROR_CLASS =
+  "min-h-[44px] w-full rounded-[10px] border-2 border-red-600 bg-background px-3.5 py-2.5 text-[14px] text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 dark:border-red-400";
 
 export function SubmitSkillForm() {
-  const { user, loading: authLoading, openAuthDialog } = useAuth();
+  const { user, profile, loading: authLoading, openAuthDialog } = useAuth();
 
+  // Mode switcher: Upload a skill vs Paste instructions
+  const [mode, setMode] = useState<SubmitMode>("upload");
+
+  // Form fields (NO default category, agent, or license)
   const [title, setTitle] = useState("");
-  const [category, setCategory] = useState<SkillCategory>("Coding");
+  const [category, setCategory] = useState<SkillCategory | "">("");
   const [description, setDescription] = useState("");
   const [tagsText, setTagsText] = useState("");
   const [instructions, setInstructions] = useState("");
   const [exampleOutput, setExampleOutput] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
-  const [license, setLicense] = useState("MIT");
-  const [selectedAgents, setSelectedAgents] = useState<SupportedAgent[]>([
-    "Claude Code",
-  ]);
+  const [license, setLicense] = useState("");
+  const [authorName, setAuthorName] = useState("");
+  const [selectedAgents, setSelectedAgents] = useState<AgentSelection[]>([]);
   const [showOtherAgent, setShowOtherAgent] = useState(false);
   const [otherAgentsText, setOtherAgentsText] = useState("");
+  const [rightToShare, setRightToShare] = useState(false);
+
+  // Cover preview image
   const [previewFile, setPreviewFile] = useState<File | null>(null);
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null);
 
+  // Supporting files tree (references/, scripts/, assets/)
+  const [supportingFiles, setSupportingFiles] = useState<SupportingFileItem[]>([]);
+  const [viewingFilePath, setViewingFilePath] = useState<string | null>(null);
+
+  // Upload dropzone state + screen-reader announcements
+  const [dragActive, setDragActive] = useState(false);
+  const [uploadingSkill, setUploadingSkill] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const skillFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Draft state
+  const [draftHydrated, setDraftHydrated] = useState(false);
+  const [pendingDraft, setPendingDraft] = useState<SubmitDraft | null>(null);
+  const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
+  const [showReuploadNote, setShowReuploadNote] = useState(false);
+
+  // Accessible confirmation modal state (Esc closes & returns focus)
+  const [confirmModal, setConfirmModal] = useState<
+    "discard" | "overwriteImport" | null
+  >(null);
+  const [pendingImport, setPendingImport] = useState<PendingImportPayload | null>(
+    null
+  );
+  const lastTriggerRef = useRef<HTMLElement | null>(null);
+  const modalCancelRef = useRef<HTMLButtonElement | null>(null);
+
+  // Validation & submission state
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [submittedSlug, setSubmittedSlug] = useState<string | null>(null);
 
-  function toggleAgent(agent: SupportedAgent) {
-    setSelectedAgents((prev) =>
-      prev.includes(agent) ? prev.filter((a) => a !== agent) : [...prev, agent]
-    );
+  const titleRef = useRef<HTMLInputElement | null>(null);
+  const categoryRef = useRef<HTMLSelectElement | null>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
+  const instructionsRef = useRef<HTMLTextAreaElement | null>(null);
+  const sourceUrlRef = useRef<HTMLInputElement | null>(null);
+  const rightToShareRef = useRef<HTMLInputElement | null>(null);
+
+  const inferredAuthor =
+    profile?.name?.trim() ||
+    (user?.user_metadata?.full_name as string | undefined)?.trim() ||
+    (user?.user_metadata?.name as string | undefined)?.trim() ||
+    "";
+
+  const hasContent = Boolean(
+    title.trim() ||
+      category ||
+      description.trim() ||
+      instructions.trim() ||
+      exampleOutput.trim() ||
+      tagsText.trim() ||
+      sourceUrl.trim() ||
+      license.trim() ||
+      selectedAgents.length > 0 ||
+      supportingFiles.length > 0
+  );
+
+  // Defer draft detection to avoid sync setState inside effect
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const saved = loadSubmitDraft();
+      if (saved) {
+        const meaningful = Boolean(
+          saved.title?.trim() ||
+            saved.description?.trim() ||
+            saved.instructions?.trim() ||
+            saved.supportingFiles?.length
+        );
+        if (meaningful) {
+          setPendingDraft(saved);
+          setDraftSavedAt(saved.savedAt ?? null);
+        }
+      }
+      setDraftHydrated(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Debounced autosave
+  useEffect(() => {
+    if (!draftHydrated || pendingDraft || submittedSlug) return;
+    const timer = window.setTimeout(() => {
+      if (!hasContent) return;
+      const savedAt = Date.now();
+      const ok = saveSubmitDraft({
+        version: 1,
+        savedAt,
+        mode,
+        title,
+        category,
+        description,
+        tagsText,
+        instructions,
+        exampleOutput,
+        sourceUrl,
+        license,
+        authorName,
+        selectedAgents,
+        showOtherAgent,
+        otherAgentsText,
+        supportingFiles,
+        hadUploadedFiles:
+          showReuploadNote ||
+          supportingFiles.some((f) => f.source === "uploaded" || f.kind === "binary"),
+      });
+      if (ok) setDraftSavedAt(savedAt);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [
+    draftHydrated,
+    pendingDraft,
+    submittedSlug,
+    hasContent,
+    showReuploadNote,
+    mode,
+    title,
+    category,
+    description,
+    tagsText,
+    instructions,
+    exampleOutput,
+    sourceUrl,
+    license,
+    authorName,
+    selectedAgents,
+    showOtherAgent,
+    otherAgentsText,
+    supportingFiles,
+  ]);
+
+  // Modal Escape handling & focus management
+  useEffect(() => {
+    if (!confirmModal) return;
+    const timer = window.setTimeout(() => modalCancelRef.current?.focus(), 0);
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setConfirmModal(null);
+        setPendingImport(null);
+        lastTriggerRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [confirmModal]);
+
+  function openModal(kind: "discard" | "overwriteImport", triggerEl?: HTMLElement | null) {
+    lastTriggerRef.current =
+      triggerEl ?? (document.activeElement as HTMLElement | null);
+    setConfirmModal(kind);
   }
 
-  function handleFileChange(file: File | null) {
-    setError(null);
+  function closeModal() {
+    setConfirmModal(null);
+    setPendingImport(null);
+    window.setTimeout(() => lastTriggerRef.current?.focus(), 0);
+  }
+
+  function applyDraft(saved: SubmitDraft) {
+    setMode(saved.mode === "paste" ? "paste" : "upload");
+    setTitle(saved.title ?? "");
+    setCategory(
+      SKILL_CATEGORIES.includes(saved.category as SkillCategory)
+        ? (saved.category as SkillCategory)
+        : ""
+    );
+    setDescription(saved.description ?? "");
+    setTagsText(saved.tagsText ?? "");
+    setInstructions(saved.instructions ?? "");
+    setExampleOutput(saved.exampleOutput ?? "");
+    setSourceUrl(saved.sourceUrl ?? "");
+    setLicense(saved.license ?? "");
+    setAuthorName(saved.authorName ?? "");
+    setSelectedAgents(
+      Array.isArray(saved.selectedAgents)
+        ? (saved.selectedAgents as AgentSelection[])
+        : []
+    );
+    setShowOtherAgent(Boolean(saved.showOtherAgent));
+    setOtherAgentsText(saved.otherAgentsText ?? "");
+    setSupportingFiles(
+      Array.isArray(saved.supportingFiles) ? saved.supportingFiles : []
+    );
+    setShowReuploadNote(Boolean(saved.hadUploadedFiles));
+    setDraftSavedAt(saved.savedAt ?? null);
+    setPendingDraft(null);
+    setAnnouncement("Draft restored.");
+  }
+
+  function discardDraftConfirmed() {
+    clearSubmitDraft();
+    setTitle("");
+    setCategory("");
+    setDescription("");
+    setTagsText("");
+    setInstructions("");
+    setExampleOutput("");
+    setSourceUrl("");
+    setLicense("");
+    setAuthorName("");
+    setSelectedAgents([]);
+    setShowOtherAgent(false);
+    setOtherAgentsText("");
+    setRightToShare(false);
+    setPreviewFile(null);
+    setPreviewDataUrl(null);
+    setSupportingFiles([]);
+    setViewingFilePath(null);
+    setFieldErrors({});
+    setFormError(null);
+    setDraftSavedAt(null);
+    setPendingDraft(null);
+    setShowReuploadNote(false);
+    setAnnouncement("Draft discarded.");
+    closeModal();
+  }
+
+  function applyImportedSkill(payload: PendingImportPayload) {
+    setTitle(payload.title);
+    setDescription(payload.description);
+    setInstructions(payload.instructions);
+    setExampleOutput(payload.exampleOutput);
+    setSupportingFiles(payload.supportingFiles);
+    setViewingFilePath(payload.supportingFiles[0]?.path ?? null);
+    setFieldErrors({});
+    setFormError(
+      payload.skippedFiles.length > 0
+        ? `Skipped disallowed or unsafe files: ${payload.skippedFiles.slice(0, 4).join(", ")}.`
+        : null
+    );
+    setAnnouncement(
+      `Imported ${payload.sourceLabel}. Title, summary, and instructions filled.`
+    );
+    closeModal();
+  }
+
+  async function processSkillUpload(file: File | null) {
+    if (!file) return;
+    setFormError(null);
+    setUploadingSkill(true);
+    setAnnouncement(`Reading ${file.name}…`);
+
+    try {
+      if (file.size > MAX_TOTAL_IMPORT_BYTES) {
+        throw new Error(
+          `File is too large (max ${(MAX_TOTAL_IMPORT_BYTES / (1024 * 1024)).toFixed(1)} MB).`
+        );
+      }
+
+      const lower = file.name.toLowerCase();
+      let payload: PendingImportPayload;
+
+      if (lower.endsWith(".zip") || lower.endsWith(".skill")) {
+        const buffer = await file.arrayBuffer();
+        const bundle = await readSkillZipBytes(buffer);
+        const parsed = parseImportedSkillMd(bundle.skillMd);
+        const nextTitle = parsed.name
+          ? titleFromSlug(parsed.name)
+          : bundle.folderName
+            ? titleFromSlug(bundle.folderName)
+            : "";
+
+        payload = {
+          title: nextTitle,
+          description: parsed.description.slice(0, 300),
+          instructions: bundle.skillMd,
+          exampleOutput: parsed.expectedOutput,
+          supportingFiles: bundle.supportingFiles.map((f) => ({
+            ...f,
+            source: "uploaded",
+          })),
+          sourceLabel: file.name,
+          skippedFiles: bundle.skippedFiles,
+        };
+      } else if (lower.endsWith(".md") || lower.endsWith(".txt")) {
+        const text = (await file.text()).replace(/\r\n/g, "\n");
+        const parsed = parseImportedSkillMd(text);
+        payload = {
+          title: parsed.name ? titleFromSlug(parsed.name) : "",
+          description: parsed.description.slice(0, 300),
+          instructions: text,
+          exampleOutput: parsed.expectedOutput,
+          supportingFiles: [],
+          sourceLabel: file.name,
+          skippedFiles: [],
+        };
+      } else {
+        throw new Error(
+          "Unsupported file type. Upload a SKILL.md, .zip, or .skill file."
+        );
+      }
+
+      const hasExistingTypedContent = Boolean(
+        title.trim() || description.trim() || instructions.trim()
+      );
+      if (hasExistingTypedContent) {
+        setPendingImport(payload);
+        openModal("overwriteImport", skillFileInputRef.current);
+      } else {
+        applyImportedSkill(payload);
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "No SKILL.md found. Add it to the top of your folder and upload again.";
+      setFormError(msg);
+      setAnnouncement(msg);
+    } finally {
+      setUploadingSkill(false);
+    }
+  }
+
+  function toggleAgent(agent: AgentSelection) {
+    setSelectedAgents((prev) => {
+      if (agent === "Not sure / untested") {
+        return prev.includes(agent) ? [] : ["Not sure / untested"];
+      }
+      const withoutUnsure = prev.filter((a) => a !== "Not sure / untested");
+      return withoutUnsure.includes(agent)
+        ? withoutUnsure.filter((a) => a !== agent)
+        : [...withoutUnsure, agent];
+    });
+  }
+
+  function handleImageChange(file: File | null) {
+    setFieldErrors((prev) => ({ ...prev, previewImage: undefined }));
     if (!file) {
       setPreviewFile(null);
       setPreviewDataUrl(null);
       return;
     }
-    if (!ALLOWED_TYPES.includes(file.type)) {
-      setError("Please upload a PNG, JPG, or WebP image.");
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        previewImage: "Please upload a PNG, JPG, or WebP image.",
+      }));
       return;
     }
-    if (file.size > MAX_FILE_BYTES) {
-      setError("Image must be 2 MB or smaller.");
+    if (file.size > MAX_IMAGE_BYTES) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        previewImage: "Cover image must be 2 MB or smaller.",
+      }));
       return;
     }
     setPreviewFile(file);
     const reader = new FileReader();
     reader.onload = () => setPreviewDataUrl(String(reader.result));
     reader.readAsDataURL(file);
+  }
+
+  function handleEditSupportingText(path: string, nextContent: string) {
+    setSupportingFiles((prev) =>
+      prev.map((f) =>
+        f.path === path && f.kind === "text"
+          ? {
+              ...f,
+              content: nextContent,
+              size: new TextEncoder().encode(nextContent).byteLength,
+            }
+          : f
+      )
+    );
+  }
+
+  function validateForm(): FieldErrors {
+    const errors: FieldErrors = {};
+    const t = title.trim();
+    const d = description.trim();
+    const i = instructions.trim();
+    const src = sourceUrl.trim();
+
+    if (t.length < 3 || t.length > 100) {
+      errors.title = "Enter a title between 3 and 100 characters.";
+    }
+    if (!category) {
+      errors.category = "Choose a category for your skill.";
+    }
+    if (d.length < 10 || d.length > 300) {
+      errors.description = "Enter a short summary between 10 and 300 characters.";
+    }
+    if (i.length < 20) {
+      errors.instructions =
+        "Add SKILL.md instructions (at least 20 characters).";
+    }
+    if (src) {
+      try {
+        const parsed = new URL(src);
+        if (parsed.protocol !== "https:") {
+          errors.sourceUrl = "URL must start with https://.";
+        }
+      } catch {
+        errors.sourceUrl = "Enter a valid https:// URL.";
+      }
+    }
+    if (!rightToShare) {
+      errors.rightToShare =
+        "Confirm that you have the right to share this skill.";
+    }
+    return errors;
+  }
+
+  function focusFirstError(errors: FieldErrors) {
+    if (errors.instructions) return instructionsRef.current?.focus();
+    if (errors.title) return titleRef.current?.focus();
+    if (errors.category) return categoryRef.current?.focus();
+    if (errors.description) return descriptionRef.current?.focus();
+    if (errors.sourceUrl) return sourceUrlRef.current?.focus();
+    if (errors.rightToShare) return rightToShareRef.current?.focus();
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -70,7 +587,16 @@ export function SubmitSkillForm() {
       return;
     }
 
-    setError(null);
+    const errors = validateForm();
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setFormError("Please fix the highlighted fields below.");
+      setAnnouncement("Form has validation errors. Focusing first error.");
+      window.setTimeout(() => focusFirstError(errors), 0);
+      return;
+    }
+
+    setFormError(null);
     setSubmitting(true);
 
     try {
@@ -112,20 +638,36 @@ export function SubmitSkillForm() {
         new Set([...selectedAgents, ...customAgents])
       );
 
+      const bundlePayload = supportingFiles
+        .filter((f) => f.path !== "SKILL.md")
+        .slice(0, MAX_BUNDLE_FILES)
+        .map((f) => ({
+          path: f.path,
+          kind: f.kind,
+          mimeType: f.mimeType,
+          size: f.size,
+          ...(f.kind === "text"
+            ? { content: f.content ?? "" }
+            : { dataBase64: f.dataBase64 }),
+        }));
+
       const res = await fetch("/api/submissions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title,
+          title: title.trim(),
           category,
-          description,
+          description: description.trim(),
           tags,
-          instructions,
-          example_output: exampleOutput || undefined,
-          source_url: sourceUrl || undefined,
-          license,
+          instructions: instructions.trim(),
+          example_output: exampleOutput.trim() || undefined,
+          source_url: sourceUrl.trim() || undefined,
+          license: license.trim() || undefined,
+          author_name: authorName.trim() || inferredAuthor || undefined,
           compatible_tools: compatibleTools,
           preview_url: uploadedPreviewUrl,
+          bundle_files: bundlePayload,
+          right_to_share: true,
         }),
       });
 
@@ -139,9 +681,16 @@ export function SubmitSkillForm() {
         throw new Error(payload.error || "Could not submit skill.");
       }
 
+      clearSubmitDraft();
+      setDraftSavedAt(null);
       setSubmittedSlug(payload.skill?.slug ?? "submitted");
+      setAnnouncement(
+        "Submitted for review. It will appear in the gallery once approved."
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not submit skill.");
+      const msg = err instanceof Error ? err.message : "Could not submit skill.";
+      setFormError(msg);
+      setAnnouncement(msg);
     } finally {
       setSubmitting(false);
     }
@@ -150,31 +699,29 @@ export function SubmitSkillForm() {
   if (authLoading) {
     return (
       <div className="space-y-4 rounded-[14px] border border-border bg-surface/40 p-6">
-        <Skeleton className="h-6 w-44" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-24 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-36 rounded-[10px]" />
+        <Skeleton className="h-11 w-64 rounded-[12px]" />
+        <Skeleton className="h-32 w-full rounded-[12px]" />
+        <Skeleton className="h-11 w-full rounded-[10px]" />
+        <Skeleton className="h-11 w-40 rounded-[10px]" />
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="rounded-[12px] bg-surface px-6 py-14 text-center">
+      <div className="rounded-[12px] border border-border bg-surface px-6 py-14 text-center">
         <h2 className="text-[18px] font-medium text-foreground">
           Sign in to submit a skill
         </h2>
         <p className="mx-auto mt-1.5 max-w-md text-[14px] text-muted">
-          Submitted skills go into a review queue and become public after an
-          admin approves them.
+          Submitted skills stay private until an admin reviews and approves them.
         </p>
         <button
           type="button"
           onClick={() => openAuthDialog("/submit")}
-          className="btn-primary mt-5 inline-flex items-center px-5 py-2 text-[14px]"
+          className="btn-primary mt-5 inline-flex min-h-[44px] items-center px-5 py-2 text-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
-          Sign in
+          Log in
         </button>
       </div>
     );
@@ -182,24 +729,26 @@ export function SubmitSkillForm() {
 
   if (submittedSlug) {
     return (
-      <div className="rounded-[12px] border border-border bg-surface/60 px-6 py-12 text-center">
+      <div
+        role="status"
+        className="rounded-[14px] border border-border bg-surface/60 px-6 py-12 text-center"
+      >
         <CheckCircle2
           size={36}
           strokeWidth={1.75}
-          className="mx-auto text-emerald-600"
+          className="mx-auto text-emerald-600 dark:text-emerald-400"
           aria-hidden="true"
         />
         <h2 className="mt-4 text-[19px] font-medium text-foreground">
           Submitted for review
         </h2>
         <p className="mx-auto mt-2 max-w-md text-[14px] text-muted">
-          Your skill is saved as <strong>Pending</strong>. It will appear in the
-          public gallery once an admin approves it.
+          Submitted for review. It will appear in the gallery once approved.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Link
             href="/library"
-            className="btn-primary inline-flex items-center px-4 py-2 text-[13.5px]"
+            className="btn-primary inline-flex min-h-[44px] items-center px-4 py-2 text-[13.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             View my submissions
           </Link>
@@ -207,16 +756,9 @@ export function SubmitSkillForm() {
             type="button"
             onClick={() => {
               setSubmittedSlug(null);
-              setTitle("");
-              setDescription("");
-              setInstructions("");
-              setExampleOutput("");
-              setTagsText("");
-              setSourceUrl("");
-              setPreviewFile(null);
-              setPreviewDataUrl(null);
+              discardDraftConfirmed();
             }}
-            className="btn-secondary inline-flex items-center px-4 py-2 text-[13.5px]"
+            className="btn-secondary inline-flex min-h-[44px] items-center px-4 py-2 text-[13.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
             Submit another
           </button>
@@ -225,226 +767,756 @@ export function SubmitSkillForm() {
     );
   }
 
+  const viewedFile = viewingFilePath
+    ? supportingFiles.find((f) => f.path === viewingFilePath) ?? null
+    : null;
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      {error && (
+    <form onSubmit={handleSubmit} noValidate className="space-y-8">
+      {/* Screen-reader live region for upload progress, success, and errors */}
+      <div aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
+      </div>
+
+      {/* Resume saved draft banner */}
+      {pendingDraft && (
         <div
-          role="alert"
-          className="rounded-[10px] border border-red-500/30 bg-red-500/10 px-4 py-3 text-[13.5px] text-red-700 dark:text-red-300"
+          role="region"
+          aria-label="Saved draft"
+          className="flex flex-col gap-3 rounded-[14px] border border-input-border bg-surface/70 p-4 sm:flex-row sm:items-center sm:justify-between"
         >
-          {error}
+          <div className="space-y-1">
+            <p className="text-[14px] font-medium text-foreground">
+              You have a saved draft
+              {pendingDraft.title?.trim() ? `: ${pendingDraft.title.trim()}` : ""}
+            </p>
+            <p className="text-[12.5px] text-muted">
+              Continue where you left off or discard it.
+              {pendingDraft.hadUploadedFiles
+                ? " Uploaded files aren't kept in the draft and need re-adding."
+                : ""}
+            </p>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => applyDraft(pendingDraft)}
+              className="btn-primary inline-flex min-h-[44px] items-center px-4 text-[13.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              Continue draft
+            </button>
+            <button
+              type="button"
+              onClick={(e) => openModal("discard", e.currentTarget)}
+              className="btn-secondary inline-flex min-h-[44px] items-center gap-1.5 px-4 text-[13.5px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Trash2 size={14} aria-hidden="true" />
+              <span>Discard</span>
+            </button>
+          </div>
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-        <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium text-foreground">
-            Title <span className="text-red-500">*</span>
-          </span>
-          <input
-            type="text"
-            required
-            minLength={3}
-            maxLength={100}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Focused PR Reviewer"
-            className="w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-[14px] text-foreground placeholder:text-muted focus:outline-2 focus:outline-primary/40"
-          />
-        </label>
-
-        <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium text-foreground">
-            Category <span className="text-red-500">*</span>
-          </span>
-          <select
-            value={category}
-            onChange={(e) => setCategory(e.target.value as SkillCategory)}
-            className="w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-[14px] text-foreground focus:outline-2 focus:outline-primary/40"
-          >
-            {SKILL_CATEGORIES.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-
-      <label className="block space-y-1.5">
-        <span className="text-[13px] font-medium text-foreground">
-          Short summary <span className="text-red-500">*</span>
-        </span>
-        <textarea
-          required
-          minLength={10}
-          maxLength={300}
-          rows={2}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="One or two sentences explaining what this skill helps an AI agent do."
-          className="w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-[14px] text-foreground placeholder:text-muted focus:outline-2 focus:outline-primary/40"
-        />
-      </label>
-
-      <label className="block space-y-1.5">
-        <span className="text-[13px] font-medium text-foreground">
-          Instructions (SKILL.md) <span className="text-red-500">*</span>
-        </span>
-        <textarea
-          required
-          minLength={20}
-          rows={10}
-          value={instructions}
-          onChange={(e) => setInstructions(e.target.value)}
-          placeholder="Paste the Markdown instructions for the skill…"
-          className="w-full rounded-[10px] border border-border bg-background px-3.5 py-2.5 font-mono text-[13px] leading-relaxed text-foreground placeholder:text-muted focus:outline-2 focus:outline-primary/40"
-        />
-      </label>
-
-      <label className="block space-y-1.5">
-        <span className="text-[13px] font-medium text-foreground">
-          Example output <span className="text-muted">(optional)</span>
-        </span>
-        <textarea
-          rows={4}
-          value={exampleOutput}
-          onChange={(e) => setExampleOutput(e.target.value)}
-          placeholder="Show a short example of what the agent produces."
-          className="w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-[14px] text-foreground placeholder:text-muted focus:outline-2 focus:outline-primary/40"
-        />
-      </label>
-
-      <div className="space-y-2">
-        <span className="block text-[13px] font-medium text-foreground">
-          Compatible AI agents
-        </span>
-        <div className="flex flex-wrap gap-2">
-          {SUPPORTED_AGENTS.map((agent) => {
-            const active = selectedAgents.includes(agent);
-            return (
-              <button
-                key={agent}
-                type="button"
-                onClick={() => toggleAgent(agent)}
-                aria-pressed={active}
-                className={`pressable inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-medium ${
-                  active
-                    ? "bg-chip-active-bg text-chip-active-fg"
-                    : "bg-surface text-foreground/85 hover:bg-surface-hover"
-                }`}
-              >
-                <AgentIcon agent={agent} size={13} />
-                <span>{agent}</span>
-              </button>
-            );
-          })}
+      {/* Reminder if resumed draft had uploaded files */}
+      {showReuploadNote && !pendingDraft && (
+        <div
+          role="status"
+          className="flex items-start justify-between gap-3 rounded-[12px] border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[13px] text-amber-900 dark:text-amber-200"
+        >
+          <p>
+            Uploaded files aren&apos;t kept in the draft — please re-add them before submitting.
+          </p>
           <button
             type="button"
-            onClick={() => setShowOtherAgent((prev) => !prev)}
-            aria-pressed={showOtherAgent}
-            className={`pressable inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-medium ${
-              showOtherAgent
-                ? "bg-chip-active-bg text-chip-active-fg"
-                : "bg-surface text-foreground/85 hover:bg-surface-hover"
-            }`}
+            onClick={() => setShowReuploadNote(false)}
+            className="min-h-[32px] shrink-0 text-[12.5px] font-medium underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
           >
-            <span>+ Other</span>
+            Dismiss
           </button>
         </div>
-        {showOtherAgent && (
-          <input
-            type="text"
-            value={otherAgentsText}
-            onChange={(e) => setOtherAgentsText(e.target.value)}
-            placeholder="e.g. ChatGPT, Perplexity, Aider (comma-separated)"
-            aria-label="Other compatible AI agents"
-            className="mt-2 w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-[14px] text-foreground placeholder:text-muted focus:outline-2 focus:outline-primary/40"
-          />
-        )}
+      )}
+
+      {/* Top choice: Upload a skill vs Paste instructions + draft status */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="How would you like to add your skill?"
+          className="inline-flex flex-wrap items-center gap-1 rounded-[12px] border border-input-border bg-surface p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "upload"}
+            onClick={() => setMode("upload")}
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-[9px] px-4 py-2 text-[13.5px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              mode === "upload"
+                ? "bg-foreground text-background shadow-sm"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            <Upload size={15} aria-hidden="true" />
+            <span>Upload a skill</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "paste"}
+            onClick={() => setMode("paste")}
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-[9px] px-4 py-2 text-[13.5px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              mode === "paste"
+                ? "bg-foreground text-background shadow-sm"
+                : "text-muted hover:text-foreground"
+            }`}
+          >
+            <FileText size={15} aria-hidden="true" />
+            <span>Paste instructions</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {draftSavedAt && hasContent && !pendingDraft && (
+            <span className="inline-flex items-center gap-1 text-[12.5px] text-muted">
+              <Check size={13} className="text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+              <span>Draft saved</span>
+            </span>
+          )}
+          {hasContent && !pendingDraft && (
+            <button
+              type="button"
+              onClick={(e) => openModal("discard", e.currentTarget)}
+              className="btn-secondary inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-3.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              <Trash2 size={13.5} aria-hidden="true" />
+              <span>Discard</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-        <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium text-foreground">
-            Tags <span className="text-muted">(comma-separated)</span>
-          </span>
+      {formError && (
+        <div
+          role="alert"
+          className="rounded-[12px] border border-red-600/40 bg-red-500/10 px-4 py-3 text-[13.5px] text-red-700 dark:text-red-300"
+        >
+          {formError}
+        </div>
+      )}
+
+      {/* ── Section 1: Skill content ─────────────────────────────────── */}
+      <fieldset className="space-y-5 rounded-[14px] border border-border bg-surface/35 p-5 sm:p-6">
+        <legend className="px-1 text-[15px] font-semibold tracking-tight text-foreground">
+          Skill content
+        </legend>
+
+        {mode === "upload" && (
+          <div className="space-y-3">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragActive(false);
+                void processSkillUpload(e.dataTransfer.files?.[0] ?? null);
+              }}
+              className={`flex flex-col items-center justify-center gap-3 rounded-[14px] border-2 border-dashed px-5 py-8 text-center transition-colors ${
+                dragActive
+                  ? "border-primary bg-primary/5"
+                  : "border-input-border bg-background"
+              }`}
+            >
+              {uploadingSkill ? (
+                <Loader2
+                  size={24}
+                  className="animate-spin text-foreground"
+                  aria-hidden="true"
+                />
+              ) : (
+                <FolderOpen
+                  size={24}
+                  strokeWidth={1.75}
+                  className="text-muted"
+                  aria-hidden="true"
+                />
+              )}
+              <div className="space-y-1">
+                <p className="text-[14.5px] font-medium text-foreground">
+                  Drop your SKILL.md, .zip or .skill file
+                </p>
+                <p className="text-[12.5px] text-muted">
+                  Max 4 MB total, up to {MAX_BUNDLE_FILES} files. Uploaded files are never executed.
+                </p>
+              </div>
+              <input
+                ref={skillFileInputRef}
+                id="skill-bundle-upload"
+                type="file"
+                accept=".md,.txt,.zip,.skill"
+                className="sr-only"
+                onChange={(e) => {
+                  const picked = e.target.files?.[0] ?? null;
+                  e.target.value = "";
+                  void processSkillUpload(picked);
+                }}
+              />
+              <button
+                type="button"
+                disabled={uploadingSkill}
+                onClick={() => skillFileInputRef.current?.click()}
+                className="btn-secondary inline-flex min-h-[44px] items-center gap-2 px-5 text-[13.5px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
+              >
+                <Upload size={15} aria-hidden="true" />
+                <span>{uploadingSkill ? "Reading file…" : "Choose file"}</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor="submit-instructions"
+            className="block text-[13.5px] font-medium text-foreground"
+          >
+            Instructions (SKILL.md) <span className="text-red-600 dark:text-red-400">*</span>
+          </label>
+          <textarea
+            ref={instructionsRef}
+            id="submit-instructions"
+            required
+            rows={10}
+            value={instructions}
+            onChange={(e) => {
+              setInstructions(e.target.value);
+              if (fieldErrors.instructions) {
+                setFieldErrors((prev) => ({ ...prev, instructions: undefined }));
+              }
+            }}
+            aria-invalid={Boolean(fieldErrors.instructions)}
+            aria-describedby={
+              fieldErrors.instructions ? "err-instructions" : "hint-instructions"
+            }
+            placeholder="Paste the Markdown instructions for the skill…"
+            className={`${
+              fieldErrors.instructions ? INPUT_ERROR_CLASS : INPUT_CLASS
+            } font-mono text-[13px] leading-relaxed`}
+          />
+          {fieldErrors.instructions ? (
+            <p
+              id="err-instructions"
+              role="alert"
+              className="text-[12.5px] text-red-600 dark:text-red-400"
+            >
+              {fieldErrors.instructions}
+            </p>
+          ) : (
+            <p id="hint-instructions" className="text-[12px] text-muted">
+              Keep instructions clear and actionable (minimum 20 characters).
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor="submit-example-output"
+            className="block text-[13.5px] font-medium text-foreground"
+          >
+            Example output <span className="font-normal text-muted">(optional)</span>
+          </label>
+          <textarea
+            id="submit-example-output"
+            rows={3}
+            value={exampleOutput}
+            onChange={(e) => setExampleOutput(e.target.value)}
+            placeholder="Show a short example of what the agent produces."
+            className={INPUT_CLASS}
+          />
+        </div>
+
+        {/* Supporting files tree (view, edit, add, delete) */}
+        <div className="space-y-3 pt-1">
+          <SupportingFilesManager
+            files={supportingFiles}
+            onChange={(next) => {
+              setSupportingFiles(next);
+              if (viewingFilePath && !next.some((f) => f.path === viewingFilePath)) {
+                setViewingFilePath(null);
+              }
+            }}
+            onSelectPreview={(path) => setViewingFilePath(path)}
+          />
+
+          {viewedFile && (
+            <div className="overflow-hidden rounded-[12px] border border-input-border bg-background">
+              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface/60 px-3.5 py-2 font-mono text-[12px]">
+                <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+                  {viewedFile.path.startsWith("scripts/") ? (
+                    <FileCode2 size={13} className="shrink-0" aria-hidden="true" />
+                  ) : (
+                    <FileText size={13} className="shrink-0" aria-hidden="true" />
+                  )}
+                  <span className="truncate">{viewedFile.path}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setViewingFilePath(null)}
+                  className="min-h-[32px] rounded-[7px] px-2 text-[11.5px] text-muted hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  Close
+                </button>
+              </div>
+              {viewedFile.kind === "binary" ? (
+                <p className="p-4 text-[13px] text-muted">
+                  Binary asset ({viewedFile.mimeType}, {formatBytes(viewedFile.size)}). Stored privately in Supabase Storage until approved.
+                </p>
+              ) : (
+                <textarea
+                  aria-label={`Edit ${viewedFile.path}`}
+                  rows={8}
+                  spellCheck={false}
+                  value={viewedFile.content ?? ""}
+                  onChange={(e) =>
+                    handleEditSupportingText(viewedFile.path, e.target.value)
+                  }
+                  className="w-full resize-y bg-background p-3.5 font-mono text-[12.5px] leading-relaxed text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
+                />
+              )}
+            </div>
+          )}
+        </div>
+      </fieldset>
+
+      {/* ── Section 2: Details ───────────────────────────────────────── */}
+      <fieldset className="space-y-5 rounded-[14px] border border-border bg-surface/35 p-5 sm:p-6">
+        <legend className="px-1 text-[15px] font-semibold tracking-tight text-foreground">
+          Details
+        </legend>
+
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="submit-title"
+              className="block text-[13.5px] font-medium text-foreground"
+            >
+              Title <span className="text-red-600 dark:text-red-400">*</span>
+            </label>
+            <input
+              ref={titleRef}
+              id="submit-title"
+              type="text"
+              required
+              minLength={3}
+              maxLength={100}
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (fieldErrors.title) {
+                  setFieldErrors((prev) => ({ ...prev, title: undefined }));
+                }
+              }}
+              aria-invalid={Boolean(fieldErrors.title)}
+              aria-describedby={fieldErrors.title ? "err-title" : undefined}
+              placeholder="e.g. Focused PR Reviewer"
+              className={fieldErrors.title ? INPUT_ERROR_CLASS : INPUT_CLASS}
+            />
+            {fieldErrors.title && (
+              <p
+                id="err-title"
+                role="alert"
+                className="text-[12.5px] text-red-600 dark:text-red-400"
+              >
+                {fieldErrors.title}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <label
+              htmlFor="submit-category"
+              className="block text-[13.5px] font-medium text-foreground"
+            >
+              Category <span className="text-red-600 dark:text-red-400">*</span>
+            </label>
+            <select
+              ref={categoryRef}
+              id="submit-category"
+              required
+              value={category}
+              onChange={(e) => {
+                setCategory(e.target.value as SkillCategory | "");
+                if (fieldErrors.category) {
+                  setFieldErrors((prev) => ({ ...prev, category: undefined }));
+                }
+              }}
+              aria-invalid={Boolean(fieldErrors.category)}
+              aria-describedby={fieldErrors.category ? "err-category" : undefined}
+              className={fieldErrors.category ? INPUT_ERROR_CLASS : INPUT_CLASS}
+            >
+              <option value="">Select a category…</option>
+              {SKILL_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+            {fieldErrors.category && (
+              <p
+                id="err-category"
+                role="alert"
+                className="text-[12.5px] text-red-600 dark:text-red-400"
+              >
+                {fieldErrors.category}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor="submit-description"
+            className="block text-[13.5px] font-medium text-foreground"
+          >
+            Short summary <span className="text-red-600 dark:text-red-400">*</span>
+          </label>
+          <textarea
+            ref={descriptionRef}
+            id="submit-description"
+            required
+            minLength={10}
+            maxLength={300}
+            rows={2}
+            value={description}
+            onChange={(e) => {
+              setDescription(e.target.value);
+              if (fieldErrors.description) {
+                setFieldErrors((prev) => ({ ...prev, description: undefined }));
+              }
+            }}
+            aria-invalid={Boolean(fieldErrors.description)}
+            aria-describedby={
+              fieldErrors.description ? "err-description" : "hint-description"
+            }
+            placeholder="One or two sentences explaining what this skill does and when to use it."
+            className={fieldErrors.description ? INPUT_ERROR_CLASS : INPUT_CLASS}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+            {fieldErrors.description ? (
+              <p
+                id="err-description"
+                role="alert"
+                className="text-red-600 dark:text-red-400"
+              >
+                {fieldErrors.description}
+              </p>
+            ) : (
+              <p id="hint-description" className="text-muted">
+                Shown on gallery cards and search results.
+              </p>
+            )}
+            <span className="font-mono text-muted">{description.length}/300</span>
+          </div>
+        </div>
+
+        {/* Compatible AI agents — NO default, visible checkmark when selected, "Not sure / untested" option */}
+        <fieldset className="space-y-2.5">
+          <legend className="text-[13.5px] font-medium text-foreground">
+            Compatible AI agents{" "}
+            <span className="font-normal text-muted">(optional)</span>
+          </legend>
+          <p className="text-[12.5px] text-muted">
+            Select only the agents you have tested, or choose &ldquo;Not sure / untested&rdquo;.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {SUPPORTED_AGENTS.map((agent) => {
+              const active = selectedAgents.includes(agent);
+              return (
+                <label
+                  key={agent}
+                  className={`pressable inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-[13px] font-medium transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${
+                    active
+                      ? "border-foreground bg-foreground text-background"
+                      : "border-input-border bg-background text-foreground hover:bg-surface"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={active}
+                    onChange={() => toggleAgent(agent)}
+                    className="sr-only"
+                  />
+                  {active ? (
+                    <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                  ) : (
+                    <AgentIcon agent={agent} size={14} />
+                  )}
+                  <span>{agent}</span>
+                </label>
+              );
+            })}
+
+            <label
+              className={`pressable inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-[13px] font-medium transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${
+                selectedAgents.includes("Not sure / untested")
+                  ? "border-foreground bg-foreground text-background"
+                  : "border-input-border bg-background text-foreground hover:bg-surface"
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={selectedAgents.includes("Not sure / untested")}
+                onChange={() => toggleAgent("Not sure / untested")}
+                className="sr-only"
+              />
+              {selectedAgents.includes("Not sure / untested") && (
+                <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+              )}
+              <span>Not sure / untested</span>
+            </label>
+
+            <button
+              type="button"
+              onClick={() => setShowOtherAgent((prev) => !prev)}
+              aria-pressed={showOtherAgent}
+              className={`pressable inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                showOtherAgent
+                  ? "border-foreground bg-foreground text-background"
+                  : "border-input-border bg-background text-foreground hover:bg-surface"
+              }`}
+            >
+              {showOtherAgent && <Check size={14} strokeWidth={2.5} aria-hidden="true" />}
+              <span>+ Other</span>
+            </button>
+          </div>
+          {showOtherAgent && (
+            <div className="space-y-1 pt-1">
+              <label
+                htmlFor="submit-other-agents"
+                className="block text-[12.5px] font-medium text-foreground"
+              >
+                Other agents (comma-separated)
+              </label>
+              <input
+                id="submit-other-agents"
+                type="text"
+                value={otherAgentsText}
+                onChange={(e) => setOtherAgentsText(e.target.value)}
+                placeholder="e.g. ChatGPT, Perplexity"
+                className={INPUT_CLASS}
+              />
+            </div>
+          )}
+        </fieldset>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor="submit-tags"
+            className="block text-[13.5px] font-medium text-foreground"
+          >
+            Tags <span className="font-normal text-muted">(optional, comma-separated)</span>
+          </label>
           <input
+            id="submit-tags"
             type="text"
             value={tagsText}
             onChange={(e) => setTagsText(e.target.value)}
             placeholder="review, git, refactor"
-            className="w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-[14px] text-foreground placeholder:text-muted focus:outline-2 focus:outline-primary/40"
+            className={INPUT_CLASS}
           />
-        </label>
+        </div>
+      </fieldset>
 
-        <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium text-foreground">
-            License
-          </span>
-          <input
-            type="text"
-            value={license}
-            onChange={(e) => setLicense(e.target.value)}
-            placeholder="MIT"
-            className="w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-[14px] text-foreground placeholder:text-muted focus:outline-2 focus:outline-primary/40"
-          />
-        </label>
+      {/* ── Section 3: Publishing ────────────────────────────────────── */}
+      <fieldset className="space-y-5 rounded-[14px] border border-border bg-surface/35 p-5 sm:p-6">
+        <legend className="px-1 text-[15px] font-semibold tracking-tight text-foreground">
+          Publishing
+        </legend>
 
-        <label className="block space-y-1.5">
-          <span className="text-[13px] font-medium text-foreground">
-            Source URL <span className="text-muted">(optional)</span>
-          </span>
-          <input
-            type="url"
-            value={sourceUrl}
-            onChange={(e) => setSourceUrl(e.target.value)}
-            placeholder="https://github.com/..."
-            className="w-full rounded-[10px] border border-border bg-background px-3.5 py-2 text-[14px] text-foreground placeholder:text-muted focus:outline-2 focus:outline-primary/40"
-          />
-        </label>
-      </div>
-
-      {/* Optional cover image upload */}
-      <div className="space-y-2">
-        <span className="block text-[13px] font-medium text-foreground">
-          Cover image <span className="text-muted">(optional, PNG/JPG/WebP, max 2 MB)</span>
-        </span>
-        {previewDataUrl ? (
-          <div className="relative inline-block overflow-hidden rounded-[12px] border border-border">
-            <img
-              src={previewDataUrl}
-              alt="Preview"
-              className="h-40 w-auto object-cover"
-            />
-            <button
-              type="button"
-              onClick={() => handleFileChange(null)}
-              aria-label="Remove image"
-              className="absolute top-2 right-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-background/90 text-foreground hover:bg-background"
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="submit-source-url"
+              className="block text-[13.5px] font-medium text-foreground"
             >
-              <X size={14} strokeWidth={2} aria-hidden="true" />
-            </button>
-          </div>
-        ) : (
-          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-dashed border-border bg-surface/50 px-4 py-6 text-[13.5px] text-muted hover:bg-surface">
-            <ImagePlus size={18} strokeWidth={1.75} aria-hidden="true" />
-            <span>Click to upload a preview image</span>
+              GitHub repo / Source URL{" "}
+              <span className="font-normal text-muted">(optional)</span>
+            </label>
             <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
-              className="sr-only"
+              ref={sourceUrlRef}
+              id="submit-source-url"
+              type="url"
+              value={sourceUrl}
+              onChange={(e) => {
+                setSourceUrl(e.target.value);
+                if (fieldErrors.sourceUrl) {
+                  setFieldErrors((prev) => ({ ...prev, sourceUrl: undefined }));
+                }
+              }}
+              aria-invalid={Boolean(fieldErrors.sourceUrl)}
+              aria-describedby={
+                fieldErrors.sourceUrl ? "err-source-url" : "hint-source-url"
+              }
+              placeholder="https://github.com/owner/repo"
+              className={fieldErrors.sourceUrl ? INPUT_ERROR_CLASS : INPUT_CLASS}
             />
-          </label>
-        )}
-      </div>
+            {fieldErrors.sourceUrl ? (
+              <p
+                id="err-source-url"
+                role="alert"
+                className="text-[12.5px] text-red-600 dark:text-red-400"
+              >
+                {fieldErrors.sourceUrl}
+              </p>
+            ) : (
+              <p id="hint-source-url" className="text-[12px] text-muted">
+                Optional link to the skill&apos;s GitHub repository or homepage.
+              </p>
+            )}
+          </div>
 
-      <div className="flex items-center gap-3 pt-2">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="submit-license"
+              className="block text-[13.5px] font-medium text-foreground"
+            >
+              License <span className="font-normal text-muted">(optional)</span>
+            </label>
+            <input
+              id="submit-license"
+              type="text"
+              list="submit-license-options"
+              value={license}
+              onChange={(e) => setLicense(e.target.value)}
+              placeholder="Choose or type a license…"
+              className={INPUT_CLASS}
+            />
+            <datalist id="submit-license-options">
+              {LICENSE_OPTIONS.map((opt) => (
+                <option key={opt} value={opt} />
+              ))}
+            </datalist>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor="submit-author"
+            className="block text-[13.5px] font-medium text-foreground"
+          >
+            Author <span className="font-normal text-muted">(optional)</span>
+          </label>
+          <input
+            id="submit-author"
+            type="text"
+            maxLength={80}
+            value={authorName}
+            onChange={(e) => setAuthorName(e.target.value)}
+            placeholder={inferredAuthor || "Your name or GitHub handle"}
+            className={INPUT_CLASS}
+          />
+        </div>
+
+        {/* Optional cover image */}
+        <div className="space-y-2">
+          <span className="block text-[13.5px] font-medium text-foreground">
+            Cover image{" "}
+            <span className="font-normal text-muted">
+              (optional, PNG/JPG/WebP, max 2 MB)
+            </span>
+          </span>
+          {previewDataUrl ? (
+            <div className="relative inline-block overflow-hidden rounded-[12px] border border-input-border">
+              <img
+                src={previewDataUrl}
+                alt="Uploaded cover preview"
+                className="h-40 w-auto object-cover"
+              />
+              <button
+                type="button"
+                onClick={() => handleImageChange(null)}
+                aria-label="Remove cover image"
+                className="absolute top-2 right-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-background/95 text-foreground hover:bg-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <X size={16} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </div>
+          ) : (
+            <label className="flex min-h-[64px] cursor-pointer items-center justify-center gap-2 rounded-[12px] border border-dashed border-input-border bg-background px-4 py-5 text-[13.5px] text-foreground/85 hover:bg-surface focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary">
+              <ImagePlus size={18} strokeWidth={1.75} aria-hidden="true" />
+              <span>Choose a cover image</span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(e) => handleImageChange(e.target.files?.[0] ?? null)}
+                className="sr-only"
+              />
+            </label>
+          )}
+          {fieldErrors.previewImage && (
+            <p role="alert" className="text-[12.5px] text-red-600 dark:text-red-400">
+              {fieldErrors.previewImage}
+            </p>
+          )}
+        </div>
+
+        {/* Required right-to-share checkbox */}
+        <div className="space-y-1.5 rounded-[12px] border border-input-border bg-background p-4">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              ref={rightToShareRef}
+              id="submit-right-to-share"
+              type="checkbox"
+              required
+              checked={rightToShare}
+              onChange={(e) => {
+                setRightToShare(e.target.checked);
+                if (fieldErrors.rightToShare) {
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    rightToShare: undefined,
+                  }));
+                }
+              }}
+              aria-invalid={Boolean(fieldErrors.rightToShare)}
+              aria-describedby={
+                fieldErrors.rightToShare ? "err-right-to-share" : undefined
+              }
+              className="mt-0.5 h-5 w-5 shrink-0 rounded border border-input-border accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            />
+            <span className="text-[13.5px] leading-relaxed text-foreground">
+              I have the right to share this{" "}
+              <span className="text-red-600 dark:text-red-400">*</span>
+              <span className="block text-[12.5px] text-muted">
+                Submissions stay private until an admin reviews and approves them.
+              </span>
+            </span>
+          </label>
+          {fieldErrors.rightToShare && (
+            <p
+              id="err-right-to-share"
+              role="alert"
+              className="pl-8 text-[12.5px] text-red-600 dark:text-red-400"
+            >
+              {fieldErrors.rightToShare}
+            </p>
+          )}
+        </div>
+      </fieldset>
+
+      {supportingFiles.some((f) => f.path.startsWith("scripts/")) && (
+        <div className="flex items-start gap-2.5 rounded-[12px] border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[13px] text-amber-900 dark:text-amber-200">
+          <ShieldAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <p>
+            This submission includes files under <code className="font-mono">scripts/</code>. Scripts are never executed on the server — admins review their plain-text contents before approving.
+          </p>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-3 pt-1">
         <button
           type="submit"
           disabled={submitting}
-          className="btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-[14px] disabled:opacity-60"
+          className="btn-primary inline-flex min-h-[44px] items-center gap-2 px-5 py-2.5 text-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60"
         >
           {submitting && (
             <Loader2 size={15} className="animate-spin" aria-hidden="true" />
@@ -453,11 +1525,72 @@ export function SubmitSkillForm() {
         </button>
         <Link
           href="/"
-          className="btn-secondary inline-flex items-center px-4 py-2.5 text-[14px]"
+          className="btn-secondary inline-flex min-h-[44px] items-center px-4 py-2.5 text-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
           Cancel
         </Link>
       </div>
+
+      {/* Accessible confirmation modal (Esc closes & returns focus) */}
+      {confirmModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
+          onClick={closeModal}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="submit-confirm-title"
+            className="w-full max-w-md space-y-4 rounded-[16px] border border-input-border bg-background p-5 shadow-[0_24px_60px_-16px_rgba(0,0,0,0.45)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <h2
+                id="submit-confirm-title"
+                className="text-[16px] font-semibold tracking-tight text-foreground"
+              >
+                {confirmModal === "overwriteImport"
+                  ? "Replace your current content?"
+                  : "Discard this draft?"}
+              </h2>
+              <p className="text-[13.5px] leading-relaxed text-muted">
+                {confirmModal === "overwriteImport"
+                  ? `Uploading "${pendingImport?.sourceLabel ?? "this file"}" will replace your current Title, Short summary, Instructions, and supporting files.`
+                  : "Discarding will remove your saved draft and clear all form fields. Uploaded files are not kept in drafts."}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              <button
+                ref={modalCancelRef}
+                type="button"
+                onClick={closeModal}
+                className="btn-secondary inline-flex min-h-[44px] items-center px-4 text-[13.5px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (confirmModal === "overwriteImport" && pendingImport) {
+                    applyImportedSkill(pendingImport);
+                  } else {
+                    discardDraftConfirmed();
+                  }
+                }}
+                className={`inline-flex min-h-[44px] items-center rounded-[10px] px-4 text-[13.5px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  confirmModal === "overwriteImport"
+                    ? "bg-foreground text-background"
+                    : "bg-red-600 text-white"
+                }`}
+              >
+                {confirmModal === "overwriteImport"
+                  ? "Replace content"
+                  : "Discard draft"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </form>
   );
 }

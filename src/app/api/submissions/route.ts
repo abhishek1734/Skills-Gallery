@@ -74,7 +74,7 @@ export async function POST(request: Request) {
   const license =
     typeof body.license === "string" && body.license.trim()
       ? body.license.trim().slice(0, 120)
-      : "MIT";
+      : null;
   const previewUrlRaw =
     typeof body.preview_url === "string" ? body.preview_url.trim() : "";
   const authorNameRaw =
@@ -85,6 +85,14 @@ export async function POST(request: Request) {
     (user.user_metadata?.name as string | undefined)?.trim() ||
     user.email?.split("@")[0] ||
     null;
+
+  // Enforce right_to_share checkbox when passed (explicit false or submit form requires true)
+  if (body.right_to_share === false) {
+    return NextResponse.json(
+      { error: "Please confirm you have the right to share this skill." },
+      { status: 400 }
+    );
+  }
 
   const tags = Array.isArray(body.tags)
     ? body.tags
@@ -146,6 +154,10 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+
+  const derivedSourceRepo =
+    sourceUrlRaw.match(/github\.com\/([^/?#]+\/[^/?#]+)/i)?.[1]?.replace(/\.git$/i, "") ||
+    null;
 
   // Validate optional supporting bundle files (never execute uploaded scripts)
   const rawBundleFiles = Array.isArray(body.bundle_files) ? body.bundle_files : [];
@@ -312,6 +324,7 @@ export async function POST(request: Request) {
     agent_compatibility: compatibility,
     author_id: user.id,
     author_name: authorName,
+    source_repo: derivedSourceRepo,
     source_url: sourceUrlRaw || null,
     license,
     license_allows_full: isPermissiveLicense(license),

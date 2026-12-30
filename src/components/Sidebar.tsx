@@ -235,7 +235,7 @@ function NavContent({
               }
               className={`pressable flex w-full items-center gap-2.5 rounded-[12px] px-2.5 py-1.5 text-left text-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                 activePage === "gallery" && activeCategory === "All"
-                  ? "bg-surface font-medium text-primary"
+                  ? "bg-surface font-medium text-nav-active-fg"
                   : "text-muted hover:bg-surface/80 hover:text-foreground"
               }`}
             >
@@ -254,7 +254,7 @@ function NavContent({
                   aria-current={selected ? "true" : undefined}
                   className={`pressable flex w-full items-center gap-2.5 rounded-[12px] px-2.5 py-1.5 text-left text-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     selected
-                      ? "bg-surface font-medium text-primary"
+                      ? "bg-surface font-medium text-nav-active-fg"
                       : "text-muted hover:bg-surface/80 hover:text-foreground"
                   }`}
                 >
@@ -272,7 +272,7 @@ function NavContent({
               aria-current={activePage === "library" ? "page" : undefined}
               className={`pressable flex w-full items-center gap-2.5 rounded-[12px] px-2.5 py-1.5 text-left text-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                 activePage === "library"
-                  ? "bg-surface font-medium text-primary"
+                  ? "bg-surface font-medium text-nav-active-fg"
                   : "text-muted hover:bg-surface/80 hover:text-foreground"
               }`}
             >
@@ -285,7 +285,7 @@ function NavContent({
               aria-current={activePage === "create" ? "page" : undefined}
               className={`pressable flex w-full items-center gap-2.5 rounded-[12px] px-2.5 py-1.5 text-left text-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                 activePage === "create"
-                  ? "bg-surface font-medium text-primary"
+                  ? "bg-surface font-medium text-nav-active-fg"
                   : "text-muted hover:bg-surface/80 hover:text-foreground"
               }`}
             >
@@ -298,7 +298,7 @@ function NavContent({
               aria-current={activePage === "submit" ? "page" : undefined}
               className={`pressable flex w-full items-center gap-2.5 rounded-[12px] px-2.5 py-1.5 text-left text-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                 activePage === "submit"
-                  ? "bg-surface font-medium text-primary"
+                  ? "bg-surface font-medium text-nav-active-fg"
                   : "text-muted hover:bg-surface/80 hover:text-foreground"
               }`}
             >
@@ -311,7 +311,7 @@ function NavContent({
               aria-current={activePage === "about" ? "page" : undefined}
               className={`pressable flex w-full items-center gap-2.5 rounded-[12px] px-2.5 py-1.5 text-left text-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                 activePage === "about"
-                  ? "bg-surface font-medium text-primary"
+                  ? "bg-surface font-medium text-nav-active-fg"
                   : "text-muted hover:bg-surface/80 hover:text-foreground"
               }`}
             >

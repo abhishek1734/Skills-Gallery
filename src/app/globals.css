@@ -11,6 +11,8 @@
   --foreground: #111111;
   --muted: #5a6173;
   --border: rgba(17, 17, 17, 0.09);
+  --input-border: #767c8f;
+  --nav-active-fg: #3b46f2;
   --chip-active-bg: #3b46f2;
   --chip-active-fg: #ffffff;
   --menu-bg: #f7f8fc;
@@ -34,6 +36,8 @@
     --foreground: #f7f8fc;
     --muted: #9aa2b8;
     --border: rgba(247, 248, 252, 0.11);
+    --input-border: #737c99;
+    --nav-active-fg: #9aa5ff;
     --chip-active-bg: #3b46f2;
     --chip-active-fg: #ffffff;
     --menu-bg: #181a24;
@@ -56,6 +60,8 @@
   --foreground: #f7f8fc;
   --muted: #9aa2b8;
   --border: rgba(247, 248, 252, 0.11);
+  --input-border: #737c99;
+  --nav-active-fg: #9aa5ff;
   --chip-active-bg: #3b46f2;
   --chip-active-fg: #ffffff;
   --menu-bg: #181a24;
@@ -77,6 +83,8 @@
   --foreground: #111111;
   --muted: #5a6173;
   --border: rgba(17, 17, 17, 0.09);
+  --input-border: #767c8f;
+  --nav-active-fg: #3b46f2;
   --chip-active-bg: #3b46f2;
   --chip-active-fg: #ffffff;
   --menu-bg: #f7f8fc;
@@ -98,6 +106,8 @@
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-border: var(--border);
+  --color-input-border: var(--input-border);
+  --color-nav-active-fg: var(--nav-active-fg);
   --color-chip-active-bg: var(--chip-active-bg);
   --color-chip-active-fg: var(--chip-active-fg);
   --font-sans: var(--font-geist-sans), system-ui, -apple-system, sans-serif;

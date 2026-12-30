@@ -288,7 +288,9 @@ export async function readSkillZipBytes(
   }
 
   if (!skillMd) {
-    throw new Error("No SKILL.md found at the root of the ZIP archive.");
+    throw new Error(
+      "No SKILL.md found. Add it to the top of your folder and upload again."
+    );
   }
 
   return {
