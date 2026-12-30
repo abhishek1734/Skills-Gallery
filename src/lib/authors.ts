@@ -40,9 +40,16 @@ function slugifyHandle(raw: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+const AUTHOR_CANONICAL_SLUGS: Record<string, string> = {
+  "abhishek kumar": "abhishek1734",
+  "abhishek-kumar": "abhishek1734",
+  abhishek1734: "abhishek1734",
+};
+
 /**
  * Returns the canonical URL slug for a skill's author:
- * prefers the GitHub repo owner login when available, otherwise slugifies the author name.
+ * prefers the GitHub repo owner login when available, otherwise maps known
+ * canonical handles or slugifies the author name.
  */
 export function getAuthorSlug(skill: SkillWithAuthor): string {
   const gh = parseGithubRepoParts(skill.source_repo, skill.source_url);
@@ -51,7 +58,9 @@ export function getAuthorSlug(skill: SkillWithAuthor): string {
   }
   const fallback =
     skill.author_name?.trim() || skill.author.name?.trim() || "community";
-  return slugifyHandle(fallback) || "community";
+  const lower = fallback.toLowerCase();
+  const slug = slugifyHandle(fallback) || "community";
+  return AUTHOR_CANONICAL_SLUGS[lower] ?? AUTHOR_CANONICAL_SLUGS[slug] ?? slug;
 }
 
 export function getAuthorDisplayName(skill: SkillWithAuthor): string {

@@ -93,8 +93,13 @@ export default async function AuthorPage({
     }
   }
 
+  const shouldFetchGithubProfile =
+    uniqueRepos.length > 0 || canonicalSlug === "abhishek1734";
+
   const [ghProfile, repoMetrics] = await Promise.all([
-    fetchGithubAuthorProfile(canonicalSlug),
+    shouldFetchGithubProfile
+      ? fetchGithubAuthorProfile(canonicalSlug)
+      : Promise.resolve(null),
     fetchReposMetrics(uniqueRepos),
   ]);
 
