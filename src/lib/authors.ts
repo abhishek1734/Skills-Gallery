@@ -64,19 +64,42 @@ export function getAuthorDisplayName(skill: SkillWithAuthor): string {
   );
 }
 
+const AUTHOR_ALIASES: Record<string, string[]> = {
+  abhishek1734: ["abhishek-kumar", "abhishek kumar"],
+  "abhishek-kumar": ["abhishek1734"],
+};
+
+function getAuthorMatchTokens(raw: string): string[] {
+  const normalized = decodeURIComponent(raw).trim().toLowerCase();
+  const slug = slugifyHandle(normalized);
+  const tokens = new Set<string>([normalized, slug]);
+  for (const alias of AUTHOR_ALIASES[normalized] ?? []) {
+    tokens.add(alias);
+    tokens.add(slugifyHandle(alias));
+  }
+  for (const alias of AUTHOR_ALIASES[slug] ?? []) {
+    tokens.add(alias);
+    tokens.add(slugifyHandle(alias));
+  }
+  return Array.from(tokens).filter(Boolean);
+}
+
 export function skillMatchesAuthor(
   skill: SkillWithAuthor,
   authorParam: string
 ): boolean {
-  const target = decodeURIComponent(authorParam).trim().toLowerCase();
-  if (!target) return false;
+  const targets = getAuthorMatchTokens(authorParam);
+  if (targets.length === 0) return false;
 
-  if (getAuthorSlug(skill) === target) return true;
+  const skillSlug = getAuthorSlug(skill);
+  const byNameRaw = (skill.author_name?.trim() || skill.author.name?.trim() || "").toLowerCase();
+  const byNameSlug = slugifyHandle(byNameRaw);
 
-  const byName = slugifyHandle(
-    skill.author_name?.trim() || skill.author.name?.trim() || ""
-  );
-  if (byName && byName === target) return true;
+  for (const target of targets) {
+    if (skillSlug === target) return true;
+    if (byNameRaw && byNameRaw === target) return true;
+    if (byNameSlug && byNameSlug === target) return true;
+  }
 
   return false;
 }
@@ -225,9 +248,20 @@ export async function getSkillsByAuthor(
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey || !normalized) return [];
 
-  // Allow only safe handle characters in PostgREST .or() filter
-  const safeToken = normalized.replace(/[^a-z0-9_-]/g, "");
-  if (!safeToken) return [];
+  // Build safe filter clauses for the handle and any known aliases (e.g. abhishek1734 -> abhishek kumar)
+  const matchTokens = getAuthorMatchTokens(normalized)
+    .map((t) => t.replace(/[^a-z0-9 _-]/g, "").trim())
+    .filter(Boolean);
+  if (matchTokens.length === 0) return [];
+
+  const orClauses = matchTokens.flatMap((tok) => {
+    const urlTok = tok.replace(/\s+/g, "-");
+    return [
+      `source_repo.ilike.${urlTok}/%`,
+      `source_url.ilike.%github.com/${urlTok}/%`,
+      `author_name.ilike.%${tok}%`,
+    ];
+  });
 
   const supabase = createClient(url, anonKey, {
     auth: { persistSession: false },
@@ -238,9 +272,7 @@ export async function getSkillsByAuthor(
     .from("skills")
     .select("*")
     .eq("status", "approved")
-    .or(
-      `source_repo.ilike.${safeToken}/%,source_url.ilike.%github.com/${safeToken}/%,author_name.ilike.%${safeToken}%`
-    )
+    .or(Array.from(new Set(orClauses)).join(","))
     .order("stars", { ascending: false })
     .limit(500);
 

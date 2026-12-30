@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PageShell } from "@/components/PageShell";
 import { FadeIn } from "@/components/FadeIn";
+import { PageShell } from "@/components/PageShell";
+import { getCreatorAboutSettings } from "@/lib/creator-settings.server";
 
 export const metadata: Metadata = {
   title: "About — Skills Gallery",
@@ -9,7 +10,9 @@ export const metadata: Metadata = {
     "Learn what Skills Gallery is and how to share a reusable AI skill.",
 };
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const creator = await getCreatorAboutSettings();
+
   return (
     <PageShell activePage="about">
       <FadeIn>
@@ -63,51 +66,76 @@ export default function AboutPage() {
             </ol>
           </section>
 
-          <section className="mt-10 border-t border-border pt-8">
-            <h2 className="text-[18px] font-medium text-foreground">
-              About the creator
-            </h2>
-            <div className="mt-4 flex flex-col gap-4 rounded-[14px] border border-border bg-surface/50 p-5 sm:flex-row sm:items-start">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="https://github.com/abhishek1734.png?size=160"
-                alt="Abhishek Kumar"
-                width={64}
-                height={64}
-                className="h-16 w-16 shrink-0 rounded-[14px] border border-border object-cover"
-              />
-              <div className="min-w-0 space-y-2">
-                <div>
-                  <h3 className="text-[16px] font-semibold text-foreground">
-                    Abhishek Kumar
-                  </h3>
-                  <p className="text-[13px] text-muted">@abhishek1734</p>
-                </div>
-                <p className="text-[14px] leading-relaxed text-muted">
-                  Designer &amp; builder creating practical tools for AI agents
-                  and the people who work with them. I built Skills Gallery so
-                  you can discover, preview, and install vetted skills without
-                  digging through scattered GitHub repos.
-                </p>
-                <div className="flex flex-wrap gap-2.5 pt-1">
-                  <a
-                    href="https://github.com/abhishek1734"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn-secondary inline-flex items-center px-3.5 py-1.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    GitHub profile
-                  </a>
-                  <Link
-                    href="/authors/abhishek1734"
-                    className="btn-secondary inline-flex items-center px-3.5 py-1.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    Creator&apos;s skills
-                  </Link>
+          {creator.visible && (
+            <section className="mt-10 border-t border-border pt-8">
+              <h2 className="text-[18px] font-medium text-foreground">
+                About the creator
+              </h2>
+              <div className="mt-4 flex flex-col gap-4 rounded-[14px] border border-border bg-surface/50 p-5 sm:flex-row sm:items-start">
+                {creator.avatarUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={creator.avatarUrl}
+                    alt={creator.name}
+                    width={64}
+                    height={64}
+                    className="h-16 w-16 shrink-0 rounded-[14px] border border-border object-cover"
+                  />
+                )}
+                <div className="min-w-0 space-y-2">
+                  <div>
+                    <h3 className="text-[16px] font-semibold text-foreground">
+                      {creator.name}
+                    </h3>
+                    <p className="text-[13px] text-muted">@{creator.handle}</p>
+                  </div>
+                  {creator.bio && (
+                    <p className="text-[14px] leading-relaxed text-muted">
+                      {creator.bio}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2.5 pt-1">
+                    {creator.githubUrl && (
+                      <a
+                        href={creator.githubUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-secondary inline-flex items-center px-3.5 py-1.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        GitHub profile
+                      </a>
+                    )}
+                    {creator.websiteUrl && (
+                      <a
+                        href={creator.websiteUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-secondary inline-flex items-center px-3.5 py-1.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        Website
+                      </a>
+                    )}
+                    {creator.twitterHandle && (
+                      <a
+                        href={`https://x.com/${encodeURIComponent(creator.twitterHandle)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-secondary inline-flex items-center px-3.5 py-1.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                      >
+                        X (@{creator.twitterHandle})
+                      </a>
+                    )}
+                    <Link
+                      href={`/authors/${encodeURIComponent(creator.authorSlug)}`}
+                      className="btn-secondary inline-flex items-center px-3.5 py-1.5 text-[13px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      {creator.skillsButtonLabel || "Creator's skills"}
+                    </Link>
+                  </div>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
+          )}
 
           <section id="sponsor" className="mt-10 scroll-mt-20 border-t border-border pt-8">
             <h2 className="text-[18px] font-medium text-foreground">

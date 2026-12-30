@@ -24,6 +24,7 @@ import { SUPPORTED_AGENTS, type SupportedAgent } from "@/lib/agents";
 import { createClient } from "@/lib/supabase/client";
 import { SettingsSkeleton } from "@/components/Skeletons";
 import { AvatarEditorModal } from "@/components/AvatarEditorModal";
+import { CreatorAboutSettingsCard } from "@/components/CreatorAboutSettingsCard";
 import { PasswordField } from "@/components/PasswordField";
 import { formatAuthError, validatePassword } from "@/lib/password-validation";
 import {
@@ -986,6 +987,8 @@ export function SettingsClient() {
                 </p>
               )}
             </section>
+
+            {profile?.role === "admin" && <CreatorAboutSettingsCard />}
           </div>
         </div>
       </div>
