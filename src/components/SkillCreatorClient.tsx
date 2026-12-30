@@ -1182,10 +1182,10 @@ export function SkillCreatorClient() {
   return (
     <div className="space-y-6">
       {/* Stepper + draft status */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+        <ol
           aria-label="Skill creation steps"
-          className="flex flex-wrap items-center gap-2 text-[13px]"
+          className="flex flex-wrap items-center gap-2 sm:gap-3"
         >
           {visibleSteps.map((item, idx) => {
             const active = step === item.id;
@@ -1196,10 +1196,7 @@ export function SkillCreatorClient() {
               (item.id === "result" && files.length > 0) ||
               (item.id === "submit" && files.length > 0);
             return (
-              <div key={item.id} className="flex items-center gap-2">
-                {idx > 0 && (
-                  <span aria-hidden="true" className="h-px w-4 bg-border" />
-                )}
+              <li key={item.id} className="flex items-center gap-2 sm:gap-3">
                 <button
                   type="button"
                   disabled={!canJump || isLoading}
@@ -1209,27 +1206,44 @@ export function SkillCreatorClient() {
                       setStep(item.id);
                     }
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  aria-current={active ? "step" : undefined}
+                  className={`inline-flex min-h-[36px] items-center gap-2 rounded-full px-2.5 py-1 text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
                     active
-                      ? "border-foreground bg-foreground text-background"
+                      ? "bg-surface font-semibold text-foreground"
                       : done
-                        ? "border-border bg-surface text-foreground hover:bg-surface-hover"
+                        ? "font-medium text-muted hover:text-foreground"
                         : canJump
-                          ? "border-border bg-background text-muted hover:text-foreground"
-                          : "cursor-default border-border bg-background text-muted/75"
+                          ? "font-medium text-muted hover:text-foreground"
+                          : "cursor-default text-muted"
                   }`}
                 >
-                  {done ? (
-                    <Check size={12} strokeWidth={2.4} aria-hidden="true" />
-                  ) : (
-                    <span className="font-mono text-[11.5px]">{item.num}</span>
-                  )}
+                  <span
+                    className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
+                      active
+                        ? "bg-foreground text-background"
+                        : done
+                          ? "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300"
+                          : "border border-input-border text-muted"
+                    }`}
+                  >
+                    {done && !active ? (
+                      <Check size={11} strokeWidth={2.5} aria-hidden="true" />
+                    ) : (
+                      item.num
+                    )}
+                  </span>
                   <span>{item.label}</span>
                 </button>
-              </div>
+                {idx < visibleSteps.length - 1 && (
+                  <span
+                    aria-hidden="true"
+                    className="h-px w-4 bg-border sm:w-6"
+                  />
+                )}
+              </li>
             );
           })}
-        </div>
+        </ol>
 
         <div className="flex flex-wrap items-center gap-2">
           {draftSavedAt && hasDraftContent && !pendingDraft && (

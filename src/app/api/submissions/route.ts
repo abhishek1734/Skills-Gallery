@@ -348,6 +348,15 @@ export async function POST(request: Request) {
     if (uploadedStoragePaths.length > 0) {
       await supabase.storage.from("skill-bundles").remove(uploadedStoragePaths);
     }
+    if (error.message.includes("bundle_files")) {
+      return NextResponse.json(
+        {
+          error:
+            "Supporting files storage isn't set up in the database yet. Run supabase/migrations/0005_skill_bundle_files.sql once in your Supabase SQL Editor, then try submitting again.",
+        },
+        { status: 500 }
+      );
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 

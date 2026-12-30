@@ -301,7 +301,7 @@ export function SupportingFilesManager({
         <div className="flex items-start gap-2 rounded-[10px] border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-800 dark:text-amber-300">
           <ShieldAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>
-            Scripts are never executed here. Their contents will be shown to reviewers as plain text before approval.
+            For safety, script files won&apos;t run automatically. An admin will read the code before approving your skill.
           </span>
         </div>
       )}

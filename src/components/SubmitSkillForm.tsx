@@ -12,7 +12,6 @@ import {
   FolderOpen,
   ImagePlus,
   Loader2,
-  ShieldAlert,
   Sparkles,
   Trash2,
   Undo2,
@@ -1754,6 +1753,9 @@ export function SubmitSkillForm() {
               />
             </label>
           )}
+          <p className="text-[12px] text-muted">
+            Recommended size: <span className="font-medium text-foreground">1600 × 1000 px</span> (16:10 ratio).
+          </p>
           {fieldErrors.previewImage && (
             <p
               role="alert"
@@ -1807,22 +1809,6 @@ export function SubmitSkillForm() {
           </p>
         )}
       </div>
-
-      {supportingFiles.some((f) => f.path.startsWith("scripts/")) && (
-        <div className="flex items-start gap-2.5 rounded-[12px] border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-[13px] text-amber-900 dark:text-amber-200">
-          <ShieldAlert
-            size={16}
-            className="mt-0.5 shrink-0"
-            aria-hidden="true"
-          />
-          <p>
-            This submission includes files under{" "}
-            <code className="font-mono">scripts/</code>. Scripts are never
-            executed on the server — admins review their plain-text contents
-            before approving.
-          </p>
-        </div>
-      )}
     </section>
   );
 
