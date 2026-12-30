@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { FadeIn } from "@/components/FadeIn";
 import { PageShell } from "@/components/PageShell";
+import { SubmissionGuidelines } from "@/components/SubmissionGuidelines";
 import { SubmitSkillForm } from "@/components/SubmitSkillForm";
 
 export const metadata: Metadata = {
@@ -14,6 +15,7 @@ export default function SubmitPage() {
       <FadeIn>
         <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
           <SubmitSkillForm />
+          <SubmissionGuidelines />
         </div>
       </FadeIn>
     </PageShell>

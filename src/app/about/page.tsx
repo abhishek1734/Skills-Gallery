@@ -40,6 +40,12 @@ export default function AboutPage() {
               >
                 Browse skills
               </Link>
+              <Link
+                href="/submit#guidelines"
+                className="btn-secondary inline-flex items-center px-4 py-2 text-[14px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                Submission guidelines
+              </Link>
             </div>
           </section>
 
