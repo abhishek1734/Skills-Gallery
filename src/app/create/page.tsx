@@ -13,14 +13,13 @@ export default function CreateSkillPage() {
   return (
     <PageShell activePage="create">
       <FadeIn>
-        <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
           <h1 className="text-[24px] font-medium tracking-tight text-foreground sm:text-[26px]">
             Create a skill
           </h1>
           <p className="mt-1.5 max-w-[66ch] text-[14.5px] leading-relaxed text-muted">
-            Describe what you want in plain language. We&apos;ll ask a few quick
-            questions, generate a validated skill bundle, and let you copy or
-            download it as a ZIP.
+            Build a reusable AI skill with AI assistance or manually with live
+            preview, validation, supporting files, ZIP export, and submission.
           </p>
 
           <div className="mt-7">

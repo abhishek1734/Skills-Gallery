@@ -1,4 +1,5 @@
 import type { AgentCompatibilityMap } from "@/lib/agents";
+import type { BundleFileRecord } from "@/lib/skill-draft";
 
 export const SKILL_CATEGORIES = [
   "Writing",
@@ -92,6 +93,7 @@ export interface Skill {
   generated_guide?: string | null;
   generated_guide_source_url?: string | null;
   generated_guide_at?: string | null;
+  bundle_files?: BundleFileRecord[];
 }
 
 export interface Like {

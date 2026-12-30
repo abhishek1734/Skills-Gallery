@@ -199,14 +199,67 @@ export function AdminQueueClient() {
                     <p className="text-[13.5px] text-muted">
                       {skill.description}
                     </p>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+                      {skill.author_name && <span>Author: {skill.author_name}</span>}
+                      {skill.license && <span>License: {skill.license}</span>}
+                      {skill.compatible_tools?.length > 0 && (
+                        <span>Agents: {skill.compatible_tools.join(", ")}</span>
+                      )}
+                      {skill.source_url && (
+                        <a
+                          href={skill.source_url}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="text-primary underline underline-offset-2"
+                        >
+                          Source
+                        </a>
+                      )}
+                    </div>
                     <details className="pt-1">
                       <summary className="cursor-pointer text-[12.5px] font-medium text-primary hover:underline">
-                        Preview instructions
+                        Preview SKILL.md instructions
                       </summary>
-                      <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-[10px] bg-surface p-3 font-mono text-[12px] text-foreground">
+                      <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[10px] bg-surface p-3 font-mono text-[12px] text-foreground">
                         {skill.instructions}
                       </pre>
                     </details>
+                    {Array.isArray(skill.bundle_files) && skill.bundle_files.length > 0 && (
+                      <details className="pt-1">
+                        <summary className="cursor-pointer text-[12.5px] font-medium text-foreground hover:underline">
+                          Supporting files ({skill.bundle_files.length})
+                          {skill.bundle_files.some((f) => f.path.startsWith("scripts/")) && (
+                            <span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                              Contains scripts — review carefully
+                            </span>
+                          )}
+                        </summary>
+                        <div className="mt-2 space-y-2">
+                          {skill.bundle_files.map((bf) => (
+                            <div
+                              key={bf.path}
+                              className="overflow-hidden rounded-[10px] border border-border bg-surface/50"
+                            >
+                              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5 font-mono text-[11.5px]">
+                                <span className="font-medium text-foreground">{bf.path}</span>
+                                <span className="text-muted">
+                                  {bf.type} · {Math.max(1, Math.round(bf.size / 1024))} KB
+                                </span>
+                              </div>
+                              {bf.kind === "text" ? (
+                                <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words bg-background p-3 font-mono text-[12px] text-foreground">
+                                  {bf.content ?? ""}
+                                </pre>
+                              ) : (
+                                <p className="bg-background px-3 py-2 font-mono text-[11.5px] text-muted">
+                                  Binary asset stored privately at: {bf.storage_path ?? "(pending path)"}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    )}
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-2">

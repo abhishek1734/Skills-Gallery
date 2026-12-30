@@ -384,7 +384,7 @@ export function CreateSkeleton() {
     <div
       aria-label="Loading skill creator"
       aria-busy="true"
-      className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10"
+      className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10"
     >
       <Skeleton className="h-7 w-44" />
       <Skeleton className="mt-2 h-4 w-96 max-w-full" />
@@ -398,22 +398,22 @@ export function CreateSkeleton() {
           <Skeleton className="h-px w-4 rounded-none" />
           <Skeleton className="h-7 w-24 rounded-full" />
         </div>
-        <div className="space-y-2">
-          <Skeleton className="h-4 w-44" />
-          <Skeleton className="h-36 w-full rounded-[14px]" />
-          <div className="flex justify-between">
-            <Skeleton className="h-3 w-56" />
-            <Skeleton className="h-3 w-12" />
+        <div className="grid gap-6 lg:grid-cols-[1fr_420px]">
+          <div className="space-y-4">
+            <Skeleton className="h-10 w-64 rounded-[12px]" />
+            <Skeleton className="h-4 w-44" />
+            <Skeleton className="h-36 w-full rounded-[14px]" />
+            <div className="flex flex-wrap gap-2">
+              <Skeleton className="h-8 w-36 rounded-full" />
+              <Skeleton className="h-8 w-32 rounded-full" />
+              <Skeleton className="h-8 w-36 rounded-full" />
+            </div>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Skeleton className="h-10 w-28 rounded-[10px]" />
+              <Skeleton className="h-10 w-48 rounded-[10px]" />
+            </div>
           </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Skeleton className="h-8 w-36 rounded-full" />
-          <Skeleton className="h-8 w-32 rounded-full" />
-          <Skeleton className="h-8 w-36 rounded-full" />
-        </div>
-        <div className="flex flex-wrap gap-3 pt-1">
-          <Skeleton className="h-10 w-28 rounded-[10px]" />
-          <Skeleton className="h-10 w-48 rounded-[10px]" />
+          <Skeleton className="h-[420px] w-full rounded-[14px]" />
         </div>
       </div>
     </div>

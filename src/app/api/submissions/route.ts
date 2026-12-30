@@ -5,8 +5,17 @@ import {
   classifyAgentCompatibility,
   isPermissiveLicense,
 } from "@/lib/ingest/compatibility";
+import {
+  MAX_BINARY_FILE_BYTES,
+  MAX_BUNDLE_FILES,
+  MAX_TEXT_FILE_BYTES,
+  inferMimeType,
+  type BundleFileRecord,
+} from "@/lib/skill-draft";
+import { isAllowedSkillPath, sanitizeRelativePath } from "@/lib/skill-validator";
 
 const MAX_SUBMISSIONS_PER_24H = 5;
+const MAX_AUTHOR_NAME_LENGTH = 80;
 
 function toSlug(title: string): string {
   const base = title
@@ -64,10 +73,18 @@ export async function POST(request: Request) {
     typeof body.source_url === "string" ? body.source_url.trim() : "";
   const license =
     typeof body.license === "string" && body.license.trim()
-      ? body.license.trim().slice(0, 60)
+      ? body.license.trim().slice(0, 120)
       : "MIT";
   const previewUrlRaw =
     typeof body.preview_url === "string" ? body.preview_url.trim() : "";
+  const authorNameRaw =
+    typeof body.author_name === "string" ? body.author_name.trim() : "";
+  const authorName =
+    authorNameRaw.slice(0, MAX_AUTHOR_NAME_LENGTH) ||
+    (user.user_metadata?.full_name as string | undefined)?.trim() ||
+    (user.user_metadata?.name as string | undefined)?.trim() ||
+    user.email?.split("@")[0] ||
+    null;
 
   const tags = Array.isArray(body.tags)
     ? body.tags
@@ -85,7 +102,7 @@ export async function POST(request: Request) {
             .map((t) => t.trim().slice(0, 40))
             .filter(Boolean)
         )
-      ).slice(0, 10)
+      ).slice(0, 14)
     : [];
 
   if (title.length < 3 || title.length > 100) {
@@ -130,6 +147,129 @@ export async function POST(request: Request) {
     );
   }
 
+  // Validate optional supporting bundle files (never execute uploaded scripts)
+  const rawBundleFiles = Array.isArray(body.bundle_files) ? body.bundle_files : [];
+  if (rawBundleFiles.length > MAX_BUNDLE_FILES) {
+    return NextResponse.json(
+      { error: `Too many supporting files (max ${MAX_BUNDLE_FILES}).` },
+      { status: 400 }
+    );
+  }
+
+  const slug = toSlug(title);
+  const storedBundleFiles: BundleFileRecord[] = [];
+  const uploadedStoragePaths: string[] = [];
+  const seenPaths = new Set<string>();
+  let needsScripts = false;
+
+  for (const raw of rawBundleFiles) {
+    if (!raw || typeof raw !== "object") continue;
+    const rec = raw as Record<string, unknown>;
+    if (typeof rec.path !== "string") continue;
+
+    const safePath = sanitizeRelativePath(rec.path);
+    if (!safePath) {
+      return NextResponse.json(
+        { error: `Unsafe file path blocked: "${rec.path}".` },
+        { status: 400 }
+      );
+    }
+
+    const allowed = isAllowedSkillPath(safePath);
+    if (!allowed.ok || safePath === "SKILL.md") {
+      return NextResponse.json(
+        { error: allowed.reason || `Disallowed supporting file path: "${safePath}".` },
+        { status: 400 }
+      );
+    }
+
+    if (seenPaths.has(safePath)) continue;
+    seenPaths.add(safePath);
+
+    if (safePath.startsWith("scripts/")) {
+      needsScripts = true;
+    }
+
+    const mimeType =
+      typeof rec.mimeType === "string" && rec.mimeType.trim()
+        ? rec.mimeType.trim().slice(0, 80)
+        : inferMimeType(safePath);
+
+    if (rec.kind === "binary") {
+      if (!safePath.startsWith("assets/")) {
+        return NextResponse.json(
+          { error: `Binary files are only allowed inside assets/ ("${safePath}").` },
+          { status: 400 }
+        );
+      }
+      if (typeof rec.dataBase64 !== "string" || !rec.dataBase64) {
+        continue;
+      }
+
+      const fileBuffer = Buffer.from(rec.dataBase64, "base64");
+      if (fileBuffer.byteLength > MAX_BINARY_FILE_BYTES) {
+        return NextResponse.json(
+          {
+            error: `Binary asset "${safePath}" exceeds ${Math.round(
+              MAX_BINARY_FILE_BYTES / 1000
+            )} KB limit.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const storagePath = `${user.id}/${slug}/${safePath}`;
+      const { error: uploadErr } = await supabase.storage
+        .from("skill-bundles")
+        .upload(storagePath, fileBuffer, {
+          contentType: mimeType,
+          upsert: false,
+        });
+
+      if (uploadErr) {
+        // Clean up any files uploaded earlier in this request
+        if (uploadedStoragePaths.length > 0) {
+          await supabase.storage.from("skill-bundles").remove(uploadedStoragePaths);
+        }
+        return NextResponse.json(
+          {
+            error: `Could not store asset "${safePath}": ${uploadErr.message}. Run migration 0005_skill_bundle_files.sql in Supabase first.`,
+          },
+          { status: 500 }
+        );
+      }
+
+      uploadedStoragePaths.push(storagePath);
+      storedBundleFiles.push({
+        path: safePath,
+        type: mimeType,
+        size: fileBuffer.byteLength,
+        kind: "binary",
+        storage_path: storagePath,
+      });
+    } else {
+      const content = typeof rec.content === "string" ? rec.content : "";
+      const sizeBytes = Buffer.byteLength(content, "utf8");
+      if (sizeBytes > MAX_TEXT_FILE_BYTES) {
+        return NextResponse.json(
+          {
+            error: `File "${safePath}" exceeds ${Math.round(
+              MAX_TEXT_FILE_BYTES / 1000
+            )} KB limit.`,
+          },
+          { status: 400 }
+        );
+      }
+      storedBundleFiles.push({
+        path: safePath,
+        type: mimeType,
+        size: sizeBytes,
+        kind: "text",
+        content,
+      });
+    }
+  }
+
   // Per-user rate limit: max 5 submissions in the last 24 hours
   const dayAgoIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { count: recentCount, error: countErr } = await supabase
@@ -139,6 +279,9 @@ export async function POST(request: Request) {
     .gte("created_at", dayAgoIso);
 
   if (!countErr && (recentCount ?? 0) >= MAX_SUBMISSIONS_PER_24H) {
+    if (uploadedStoragePaths.length > 0) {
+      await supabase.storage.from("skill-bundles").remove(uploadedStoragePaths);
+    }
     return NextResponse.json(
       {
         error: `Rate limit reached: you can submit up to ${MAX_SUBMISSIONS_PER_24H} skills per 24 hours.`,
@@ -151,36 +294,47 @@ export async function POST(request: Request) {
     rawMarkdown: instructions,
     description,
     declaredTools,
+    repoFiles: storedBundleFiles.map((f) => f.path),
   });
+
+  const insertRow: Record<string, unknown> = {
+    title,
+    slug,
+    description,
+    summary: description,
+    category: categoryRaw as SkillCategory,
+    tags,
+    instructions,
+    example_output: exampleOutput,
+    preview_url: previewUrlRaw || null,
+    preview_type: previewUrlRaw ? "image" : "artwork",
+    compatible_tools: declaredTools,
+    agent_compatibility: compatibility,
+    author_id: user.id,
+    author_name: authorName,
+    source_url: sourceUrlRaw || null,
+    license,
+    license_allows_full: isPermissiveLicense(license),
+    needs_scripts: needsScripts,
+    status: "pending",
+    is_sample: false,
+    catalog_source: "community",
+  };
+
+  if (storedBundleFiles.length > 0) {
+    insertRow.bundle_files = storedBundleFiles;
+  }
 
   const { data, error } = await supabase
     .from("skills")
-    .insert({
-      title,
-      slug: toSlug(title),
-      description,
-      summary: description,
-      category: categoryRaw as SkillCategory,
-      tags,
-      instructions,
-      example_output: exampleOutput,
-      preview_url: previewUrlRaw || null,
-      preview_type: previewUrlRaw ? "image" : "artwork",
-      compatible_tools:
-        declaredTools.length > 0 ? declaredTools : ["Claude Code"],
-      agent_compatibility: compatibility,
-      author_id: user.id,
-      source_url: sourceUrlRaw || null,
-      license,
-      license_allows_full: isPermissiveLicense(license),
-      status: "pending",
-      is_sample: false,
-      catalog_source: "community",
-    })
+    .insert(insertRow)
     .select("id, slug, status")
     .single();
 
   if (error) {
+    if (uploadedStoragePaths.length > 0) {
+      await supabase.storage.from("skill-bundles").remove(uploadedStoragePaths);
+    }
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
