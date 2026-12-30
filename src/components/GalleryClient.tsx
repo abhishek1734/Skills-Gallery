@@ -1168,6 +1168,15 @@ export function GalleryClient({
                     <span className="hidden max-w-[110px] truncate sm:inline">
                       {profile?.name || user.email?.split("@")[0] || "Account"}
                     </span>
+                    {profile?.role === "admin" && (
+                      <span
+                        title="Admin"
+                        className="inline-flex items-center gap-1 rounded-full bg-primary/12 px-1.5 py-0.5 text-[10.5px] font-semibold text-primary"
+                      >
+                        <ShieldCheck size={11} strokeWidth={2.2} aria-hidden="true" />
+                        <span className="hidden md:inline">Admin</span>
+                      </span>
+                    )}
                   </button>
 
                   <MenuModal
