@@ -6,6 +6,7 @@ import {
   Code2,
   Compass,
   FilePlus2,
+  FileText,
   Film,
   Image as ImageIcon,
   Info,
@@ -14,6 +15,7 @@ import {
   Palette,
   PenLine,
   Search,
+  Shield,
   SlidersHorizontal,
   Sparkles,
   Wand2,
@@ -452,31 +454,34 @@ function MobileMenuOverlay({
             <button
               type="button"
               onClick={() => pick("All")}
-              className={`block w-full py-1 text-left text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
+              className={`flex w-full items-center gap-3 py-1 text-left text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
                 activePage === "gallery" && activeCategory === "All"
                   ? "font-semibold text-foreground"
                   : "font-normal text-muted hover:text-foreground"
               }`}
             >
-              All skills
+              <Compass size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+              <span>All skills</span>
             </button>
           </MobileMenuItem>
 
           {SKILL_CATEGORIES.map((category) => {
             const active =
               activePage === "gallery" && activeCategory === category;
+            const Icon = CATEGORY_ICONS[category];
             return (
               <MobileMenuItem key={category} index={rowIndex++}>
                 <button
                   type="button"
                   onClick={() => pick(category)}
-                  className={`block w-full py-1 text-left text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
+                  className={`flex w-full items-center gap-3 py-1 text-left text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
                     active
                       ? "font-semibold text-foreground"
                       : "font-normal text-muted hover:text-foreground"
                   }`}
                 >
-                  {category}
+                  <Icon size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+                  <span>{category}</span>
                 </button>
               </MobileMenuItem>
             );
@@ -495,13 +500,14 @@ function MobileMenuOverlay({
             <Link
               href="/library"
               onClick={onClose}
-              className={`block py-1 text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
+              className={`flex items-center gap-3 py-1 text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
                 activePage === "library"
                   ? "font-semibold text-foreground"
                   : "font-normal text-muted hover:text-foreground"
               }`}
             >
-              Library
+              <Bookmark size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+              <span>Library</span>
             </Link>
           </MobileMenuItem>
 
@@ -509,13 +515,14 @@ function MobileMenuOverlay({
             <Link
               href="/create"
               onClick={onClose}
-              className={`block py-1 text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
+              className={`flex items-center gap-3 py-1 text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
                 activePage === "create"
                   ? "font-semibold text-foreground"
                   : "font-normal text-muted hover:text-foreground"
               }`}
             >
-              Create a skill
+              <Wand2 size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+              <span>Create a skill</span>
             </Link>
           </MobileMenuItem>
 
@@ -523,13 +530,14 @@ function MobileMenuOverlay({
             <Link
               href="/submit"
               onClick={onClose}
-              className={`block py-1 text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
+              className={`flex items-center gap-3 py-1 text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
                 activePage === "submit"
                   ? "font-semibold text-foreground"
                   : "font-normal text-muted hover:text-foreground"
               }`}
             >
-              Submit a skill
+              <FilePlus2 size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+              <span>Submit a skill</span>
             </Link>
           </MobileMenuItem>
 
@@ -537,9 +545,10 @@ function MobileMenuOverlay({
             <Link
               href="/settings"
               onClick={onClose}
-              className="block py-1 text-[17px] leading-snug tracking-[-0.01em] font-normal text-muted transition-colors hover:text-foreground"
+              className="flex items-center gap-3 py-1 text-[17px] leading-snug tracking-[-0.01em] font-normal text-muted transition-colors hover:text-foreground"
             >
-              Settings
+              <SlidersHorizontal size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+              <span>Settings</span>
             </Link>
           </MobileMenuItem>
         </div>
@@ -556,13 +565,14 @@ function MobileMenuOverlay({
             <Link
               href="/about"
               onClick={onClose}
-              className={`block py-1 text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
+              className={`flex items-center gap-3 py-1 text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
                 activePage === "about"
                   ? "font-semibold text-foreground"
                   : "font-normal text-muted hover:text-foreground"
               }`}
             >
-              About
+              <Info size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+              <span>About</span>
             </Link>
           </MobileMenuItem>
 
@@ -570,9 +580,10 @@ function MobileMenuOverlay({
             <Link
               href="/privacy"
               onClick={onClose}
-              className="block py-1 text-[17px] leading-snug tracking-[-0.01em] font-normal text-muted transition-colors hover:text-foreground"
+              className="flex items-center gap-3 py-1 text-[17px] leading-snug tracking-[-0.01em] font-normal text-muted transition-colors hover:text-foreground"
             >
-              Privacy
+              <Shield size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+              <span>Privacy</span>
             </Link>
           </MobileMenuItem>
 
@@ -580,9 +591,10 @@ function MobileMenuOverlay({
             <Link
               href="/terms"
               onClick={onClose}
-              className="block py-1 text-[17px] leading-snug tracking-[-0.01em] font-normal text-muted transition-colors hover:text-foreground"
+              className="flex items-center gap-3 py-1 text-[17px] leading-snug tracking-[-0.01em] font-normal text-muted transition-colors hover:text-foreground"
             >
-              Terms
+              <FileText size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+              <span>Terms</span>
             </Link>
           </MobileMenuItem>
         </div>
