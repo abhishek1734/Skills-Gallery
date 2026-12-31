@@ -229,3 +229,26 @@ export function buildSupabaseCandidateTerms(rawQuery: string): string[] {
   // Keep terms capped to avoid overly large PostgREST OR clauses
   return Array.from(terms).slice(0, 6);
 }
+
+/**
+ * Returns per-token synonym/stem groups so /api/skills can chain `.or()` (SQL AND)
+ * across tokens. This prevents common words like "ai" or "design" from filling up
+ * the candidate pool and hiding newer skills with 0 installs (e.g. "Remove-ai-slop").
+ */
+export function buildSupabaseTokenGroups(rawQuery: string): string[][] {
+  const tokens = tokenizeSearchQuery(rawQuery);
+  const groups: string[][] = [];
+
+  for (const token of tokens) {
+    const clean = token.replace(/[^a-z0-9]/gi, "");
+    if (clean.length < 2) continue;
+    const group = new Set<string>([clean]);
+    if (clean.length >= 5) {
+      group.add(clean.slice(0, -1));
+    }
+    groups.push(Array.from(group));
+    if (groups.length >= 5) break;
+  }
+
+  return groups;
+}

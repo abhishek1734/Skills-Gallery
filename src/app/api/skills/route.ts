@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { PublicProfile, Skill } from "@/types/database";
 import { SKILL_CATEGORIES } from "@/types/database";
 import {
-  buildSupabaseCandidateTerms,
+  buildSupabaseTokenGroups,
   scoreNormalizedSearch,
 } from "@/lib/search-match";
 
@@ -75,30 +75,32 @@ export async function GET(request: NextRequest) {
     queryBuilder = queryBuilder.contains("tags", [tag.toLowerCase()]);
   }
 
-  const candidateTerms = q ? buildSupabaseCandidateTerms(q) : [];
+  const tokenGroups = q ? buildSupabaseTokenGroups(q) : [];
 
-  if (q && candidateTerms.length > 0) {
-    // Query candidate rows matching any normalized token (or trimmed stem for words >= 5 chars)
-    // so hyphenated slugs ("Remove-ai-slop") and 1-letter typos ("slope" -> "slop") are retrieved.
-    const orParts: string[] = [];
-    for (const term of candidateTerms) {
-      orParts.push(`title.ilike.%${term}%`);
-      orParts.push(`slug.ilike.%${term}%`);
-      orParts.push(`summary.ilike.%${term}%`);
-      orParts.push(`description.ilike.%${term}%`);
-      orParts.push(`author_name.ilike.%${term}%`);
-      orParts.push(`source_repo.ilike.%${term}%`);
-      if (/^[a-z0-9-]+$/i.test(term)) {
-        orParts.push(`tags.cs.{${term}}`);
+  if (q && tokenGroups.length > 0) {
+    // Chain one `.or(...)` per token group (SQL AND across tokens, OR across stems within each token)
+    // so common words like "ai" never crowd out newer 0-install skills like "Remove-ai-slop".
+    for (const group of tokenGroups) {
+      const orParts: string[] = [];
+      for (const term of group) {
+        orParts.push(`title.ilike.%${term}%`);
+        orParts.push(`slug.ilike.%${term}%`);
+        orParts.push(`summary.ilike.%${term}%`);
+        orParts.push(`description.ilike.%${term}%`);
+        orParts.push(`author_name.ilike.%${term}%`);
+        orParts.push(`source_repo.ilike.%${term}%`);
+        if (/^[a-z0-9-]+$/i.test(term)) {
+          orParts.push(`tags.cs.{${term}}`);
+        }
       }
+      queryBuilder = queryBuilder.or(orParts.join(","));
     }
-    queryBuilder = queryBuilder.or(orParts.join(","));
   }
 
   let skills: Skill[] = [];
   let totalCount = 0;
 
-  if (q && candidateTerms.length > 0) {
+  if (q && tokenGroups.length > 0) {
     // Fetch a generous candidate pool so fuzzy scoring ranks best matches accurately
     const poolSize = Math.max(offset + limit * 4, 240);
     const { data, error } = await queryBuilder.range(0, poolSize - 1);
