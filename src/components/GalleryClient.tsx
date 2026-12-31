@@ -25,6 +25,10 @@ import {
 } from "@/lib/search-history";
 import { SKILL_CATEGORIES, type SkillCategory } from "@/types/database";
 import type { SkillWithAuthor } from "@/lib/skills";
+import {
+  matchesNormalizedSearch,
+  scoreNormalizedSearch,
+} from "@/lib/search-match";
 import { Sidebar } from "@/components/Sidebar";
 import { SkillCard } from "@/components/SkillCard";
 import { useAuth } from "@/components/AuthProvider";
@@ -668,22 +672,16 @@ export function GalleryClient({
     // Direct matches returned by server-side Supabase search always pass text filter
     if (smartResultIds.has(skill.id)) return true;
 
+    if (matchesNormalizedSearch(skill, q)) {
+      return true;
+    }
+
     const titleLower = skill.title.toLowerCase();
     const slugLower = (skill.slug ?? "").toLowerCase();
     const authorLower = (skill.author_name ?? "").toLowerCase();
     const repoLower = (skill.source_repo ?? "").toLowerCase();
     const descLower = (skill.summary || skill.description).toLowerCase();
     const tagsLower = skill.tags.map((tag) => tag.toLowerCase());
-    if (
-      titleLower.includes(q) ||
-      slugLower.includes(q) ||
-      authorLower.includes(q) ||
-      repoLower.includes(q) ||
-      descLower.includes(q) ||
-      tagsLower.some((tag) => tag.includes(q))
-    ) {
-      return true;
-    }
 
     // Default smart/AI expanded keyword matching (word-boundary so "ui" doesn't match "build")
     if (smartIntent && smartIntent.query.toLowerCase() === q) {
@@ -741,23 +739,17 @@ export function GalleryClient({
     (category !== "All" ? 1 : 0);
 
   const filteredSkills = (() => {
-    if (sort === "installs") {
-      return [...roleFiltered].sort(
-        (a, b) => (b.installs ?? 0) - (a.installs ?? 0)
-      );
-    }
-    if (sort === "stars") {
-      return [...roleFiltered].sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0));
-    }
-    if (sort === "newest") {
-      return [...roleFiltered].sort(
-        (a, b) =>
-          Date.parse(b.created_at) - Date.parse(a.created_at)
-      );
-    }
-    if (sort === "trending") {
-      // Recent popular skills weighted by recency + installs/stars/likes
-      return [...roleFiltered].sort((a, b) => {
+    const sortBySelected = (a: SkillWithAuthor, b: SkillWithAuthor) => {
+      if (sort === "installs") {
+        return (b.installs ?? 0) - (a.installs ?? 0);
+      }
+      if (sort === "stars") {
+        return (b.stars ?? 0) - (a.stars ?? 0);
+      }
+      if (sort === "newest") {
+        return Date.parse(b.created_at) - Date.parse(a.created_at);
+      }
+      if (sort === "trending") {
         const aTs = Date.parse(a.repo_updated_at || a.created_at) || 0;
         const bTs = Date.parse(b.repo_updated_at || b.created_at) || 0;
         const aPop = (a.installs ?? 0) + (a.stars ?? 0) * 0.1 + a.like_count * 10;
@@ -765,14 +757,21 @@ export function GalleryClient({
         const aAgeDays = nowMs ? Math.max(1, (nowMs - aTs) / 86400000) : 30;
         const bAgeDays = nowMs ? Math.max(1, (nowMs - bTs) / 86400000) : 30;
         return bPop / Math.sqrt(bAgeDays) - aPop / Math.sqrt(aAgeDays);
-      });
-    }
-    // Default: "popular" — real installs + GitHub stars + likes
-    return [...roleFiltered].sort((a, b) => {
+      }
       const aScore = (a.installs ?? 0) + (a.stars ?? 0) * 0.1 + a.like_count * 10;
       const bScore = (b.installs ?? 0) + (b.stars ?? 0) * 0.1 + b.like_count * 10;
       return bScore - aScore;
-    });
+    };
+
+    if (q) {
+      return [...roleFiltered].sort((a, b) => {
+        const scoreDiff = scoreNormalizedSearch(b, q) - scoreNormalizedSearch(a, q);
+        if (scoreDiff !== 0) return scoreDiff;
+        return sortBySelected(a, b);
+      });
+    }
+
+    return [...roleFiltered].sort(sortBySelected);
   })();
 
   return (

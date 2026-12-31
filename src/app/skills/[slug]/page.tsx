@@ -15,7 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { Suspense } from "react";
 import { getSkillBySlug } from "@/lib/skills";
 import { PageShell } from "@/components/PageShell";
@@ -101,9 +101,26 @@ function DetailFallback() {
   );
 }
 
+const LEGACY_SLUG_REDIRECTS: Record<string, string> = {
+  "remove-ai-slop-nwbnw": "remove-ai-slop",
+};
+
+const CANONICAL_SLUG_FALLBACKS: Record<string, string> = {
+  "remove-ai-slop": "remove-ai-slop-nwbnw",
+};
+
 async function SkillDetailContent({ params }: SkillDetailPageProps) {
   const { slug } = await params;
-  const { skill, error } = await getSkillBySlug(slug);
+  if (LEGACY_SLUG_REDIRECTS[slug]) {
+    permanentRedirect(`/skills/${LEGACY_SLUG_REDIRECTS[slug]}`);
+  }
+
+  let { skill, error } = await getSkillBySlug(slug);
+  if (!skill && !error && CANONICAL_SLUG_FALLBACKS[slug]) {
+    const fallback = await getSkillBySlug(CANONICAL_SLUG_FALLBACKS[slug]);
+    skill = fallback.skill;
+    error = fallback.error;
+  }
 
   if (error) {
     return (

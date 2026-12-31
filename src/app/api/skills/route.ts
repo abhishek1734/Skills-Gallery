@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import type { PublicProfile, Skill } from "@/types/database";
 import { SKILL_CATEGORIES } from "@/types/database";
+import {
+  buildSupabaseCandidateTerms,
+  scoreNormalizedSearch,
+} from "@/lib/search-match";
 
 const DEFAULT_LIMIT = 12;
 const MAX_LIMIT = 40;
@@ -71,35 +75,69 @@ export async function GET(request: NextRequest) {
     queryBuilder = queryBuilder.contains("tags", [tag.toLowerCase()]);
   }
 
-  if (q) {
-    // Strip PostgREST control characters so multi-word or punctuated queries never 500
-    const safe = q.replace(/[,()%_]/g, " ").replace(/\s+/g, " ").trim();
-    if (safe) {
-      const orParts = [
-        `title.ilike.%${safe}%`,
-        `slug.ilike.%${safe}%`,
-        `summary.ilike.%${safe}%`,
-        `description.ilike.%${safe}%`,
-        `author_name.ilike.%${safe}%`,
-        `source_repo.ilike.%${safe}%`,
-      ];
-      if (/^[a-z0-9-]+$/i.test(safe)) {
-        orParts.push(`tags.cs.{${safe}}`);
+  const candidateTerms = q ? buildSupabaseCandidateTerms(q) : [];
+
+  if (q && candidateTerms.length > 0) {
+    // Query candidate rows matching any normalized token (or trimmed stem for words >= 5 chars)
+    // so hyphenated slugs ("Remove-ai-slop") and 1-letter typos ("slope" -> "slop") are retrieved.
+    const orParts: string[] = [];
+    for (const term of candidateTerms) {
+      orParts.push(`title.ilike.%${term}%`);
+      orParts.push(`slug.ilike.%${term}%`);
+      orParts.push(`summary.ilike.%${term}%`);
+      orParts.push(`description.ilike.%${term}%`);
+      orParts.push(`author_name.ilike.%${term}%`);
+      orParts.push(`source_repo.ilike.%${term}%`);
+      if (/^[a-z0-9-]+$/i.test(term)) {
+        orParts.push(`tags.cs.{${term}}`);
       }
-      queryBuilder = queryBuilder.or(orParts.join(","));
     }
+    queryBuilder = queryBuilder.or(orParts.join(","));
   }
 
-  const { data, error, count } = await queryBuilder.range(
-    offset,
-    offset + limit - 1
-  );
+  let skills: Skill[] = [];
+  let totalCount = 0;
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  if (q && candidateTerms.length > 0) {
+    // Fetch a generous candidate pool so fuzzy scoring ranks best matches accurately
+    const poolSize = Math.max(offset + limit * 4, 240);
+    const { data, error } = await queryBuilder.range(0, poolSize - 1);
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    const candidates = (data ?? []) as unknown as Skill[];
+    const scored = candidates
+      .map((skill) => ({
+        skill,
+        score: scoreNormalizedSearch(skill, q),
+      }))
+      .filter((entry) => entry.score > 0);
+
+    scored.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      const aPop = (a.skill.installs ?? 0) + (a.skill.stars ?? 0) * 0.1 + (a.skill.like_count ?? 0) * 10;
+      const bPop = (b.skill.installs ?? 0) + (b.skill.stars ?? 0) * 0.1 + (b.skill.like_count ?? 0) * 10;
+      return bPop - aPop;
+    });
+
+    totalCount = scored.length;
+    skills = scored.slice(offset, offset + limit).map((entry) => entry.skill);
+  } else {
+    const { data, error, count } = await queryBuilder.range(
+      offset,
+      offset + limit - 1
+    );
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    skills = (data ?? []) as unknown as Skill[];
+    totalCount = count ?? skills.length;
   }
 
-  const skills = (data ?? []) as unknown as Skill[];
   const authorIds = Array.from(
     new Set(skills.map((s) => s.author_id).filter((id): id is string => Boolean(id)))
   );
@@ -124,7 +162,7 @@ export async function GET(request: NextRequest) {
     },
   }));
 
-  const total = count ?? offset + skillsWithAuthors.length;
+  const total = totalCount ?? offset + skillsWithAuthors.length;
   const hasMore = offset + skillsWithAuthors.length < total;
 
   return NextResponse.json(
