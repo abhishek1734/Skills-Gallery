@@ -339,6 +339,60 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // ── Mode 0: enhance plain-language idea into a structured prompt ──────
+  if (mode === "enhance") {
+    const res = await callAiWithFallback({
+      messages: [
+        {
+          role: "system",
+          content: [
+            "You are a prompt engineer helping a user write a clear, well-structured description for an AI agent skill.",
+            "Rewrite the user's plain-language idea into a clean, well-formatted prompt that keeps their exact intent without inventing unrelated features.",
+            "Use this compact structure with short, direct bullet points:",
+            "Goal: <1-2 clear sentences>",
+            "When to use: <specific triggers/situations>",
+            "Workflow:",
+            "- <step 1>",
+            "- <step 2>",
+            "- <step 3>",
+            "Expected output: <what the agent should deliver>",
+            "Constraints:",
+            "- <key rules / things to avoid>",
+            "Return ONLY the rewritten prompt text (no markdown code fences, no preamble, no explanations). Keep it under 1,600 characters.",
+          ].join("\n"),
+        },
+        { role: "user", content: `Original skill idea:\n${idea}` },
+      ],
+      temperature: 0.35,
+      maxTokens: 900,
+      jsonMode: false,
+      timeoutMs: 12_000,
+    });
+
+    if (!res?.text?.trim()) {
+      return NextResponse.json(
+        { error: "Could not reach AI providers right now. Please try again in a moment." },
+        { status: 502 }
+      );
+    }
+
+    const enhanced = res.text
+      .trim()
+      .replace(/^```(?:\w+)?\s*/i, "")
+      .replace(/\s*```$/, "")
+      .trim()
+      .slice(0, MAX_IDEA_CHARS);
+
+    if (enhanced.length < 10) {
+      return NextResponse.json(
+        { error: "Could not enhance that prompt. Please try adding a bit more detail." },
+        { status: 502 }
+      );
+    }
+
+    return NextResponse.json({ provider: res.provider, enhanced });
+  }
+
   // ── Mode 1: clarifying questions ──────────────────────────────────────
   if (mode === "questions") {
     const res = await callAiWithFallback({

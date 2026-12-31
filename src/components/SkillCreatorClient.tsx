@@ -21,6 +21,7 @@ import {
   ShieldAlert,
   Sparkles,
   Trash2,
+  Undo2,
   Upload,
   Wand2,
   XCircle,
@@ -199,6 +200,9 @@ export function SkillCreatorClient() {
   const [step, setStep] = useState<Step>("describe");
   const [createMode, setCreateMode] = useState<CreateMode>("ai");
   const [idea, setIdea] = useState("");
+  const [enhancingIdea, setEnhancingIdea] = useState(false);
+  const [ideaUndo, setIdeaUndo] = useState<string | null>(null);
+  const [ideaFlashing, setIdeaFlashing] = useState(false);
   const [questions, setQuestions] = useState<ClarifyingQuestion[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
 
@@ -639,6 +643,52 @@ export function SkillCreatorClient() {
     } finally {
       setImporting(false);
     }
+  }
+
+  async function handleEnhanceIdea() {
+    const trimmed = idea.trim();
+    if (trimmed.length < 6 || enhancingIdea || isLoading) {
+      if (trimmed.length < 6) {
+        setError("Write a short sentence describing your skill before enhancing it.");
+      }
+      return;
+    }
+
+    setError(null);
+    setEnhancingIdea(true);
+
+    try {
+      const res = await fetch("/api/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "enhance", idea: trimmed }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 401) openAuthDialog("/create");
+        setError(data?.error || "Could not enhance your prompt right now.");
+        return;
+      }
+
+      if (typeof data?.enhanced === "string" && data.enhanced.trim()) {
+        setIdeaUndo(idea);
+        setIdea(data.enhanced.trim());
+        setIdeaFlashing(true);
+        window.setTimeout(() => setIdeaFlashing(false), 1200);
+        showToast("Prompt enhanced with AI. Review or click Undo to revert.", "success");
+      }
+    } catch {
+      setError("Network error while reaching the server. Please try again.");
+    } finally {
+      setEnhancingIdea(false);
+    }
+  }
+
+  function handleUndoIdea() {
+    if (ideaUndo === null) return;
+    setIdea(ideaUndo);
+    setIdeaUndo(null);
+    setError(null);
   }
 
   async function handleAskQuestions(e?: React.FormEvent) {
@@ -1496,19 +1546,50 @@ export function SkillCreatorClient() {
                   requirement="Required"
                   helper="Say what it does and when to use it."
                 />
-                <textarea
-                  id="skill-idea"
-                  value={idea}
-                  onChange={(e) => {
-                    setIdea(e.target.value);
-                    if (error) setError(null);
-                  }}
-                  maxLength={2000}
-                  rows={5}
-                  disabled={isLoading}
-                  placeholder="Describe the workflow, inputs, and expected result in plain language."
-                  className="w-full resize-y rounded-[14px] border border-border bg-surface/60 px-4 py-3 text-[14.5px] leading-relaxed text-foreground placeholder:text-muted/80 focus:border-primary focus:bg-background focus:outline-none disabled:opacity-60"
-                />
+                <div className="relative">
+                  <textarea
+                    id="skill-idea"
+                    value={idea}
+                    onChange={(e) => {
+                      setIdea(e.target.value);
+                      if (error) setError(null);
+                    }}
+                    maxLength={2000}
+                    rows={5}
+                    disabled={isLoading || enhancingIdea}
+                    placeholder="Describe the workflow, inputs, and expected result in plain language."
+                    className={`block w-full resize-y rounded-[14px] border border-border bg-surface/60 px-4 pt-3 pb-14 text-[14.5px] leading-relaxed text-foreground placeholder:text-muted/80 focus:border-primary focus:bg-background focus:outline-none disabled:opacity-60 ${
+                      ideaFlashing ? "autofill-flash" : ""
+                    }`}
+                  />
+                  <div className="pointer-events-none absolute right-5 bottom-3 flex items-center gap-1.5">
+                    {ideaUndo !== null && (
+                      <button
+                        type="button"
+                        disabled={isLoading || enhancingIdea}
+                        onClick={handleUndoIdea}
+                        className="pointer-events-auto pressable inline-flex h-8 items-center gap-1 rounded-[8px] border border-border bg-background/95 px-2.5 text-[12px] font-medium text-muted shadow-xs backdrop-blur-xs transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50"
+                      >
+                        <Undo2 size={12.5} aria-hidden="true" />
+                        <span>Undo</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isLoading || enhancingIdea || idea.trim().length < 6}
+                      onClick={() => void handleEnhanceIdea()}
+                      title="Turn your plain-language idea into a structured, well-formatted prompt"
+                      className="pointer-events-auto pressable inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-border bg-background/95 px-3 text-[12px] font-medium text-foreground shadow-xs backdrop-blur-xs transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {enhancingIdea ? (
+                        <Loader2 size={12.5} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Sparkles size={12.5} aria-hidden="true" />
+                      )}
+                      <span>{enhancingIdea ? "Enhancing…" : "Enhance with AI"}</span>
+                    </button>
+                  </div>
+                </div>
                 <div className="flex items-center justify-between text-[12px] text-muted">
                   <span>We&apos;ll ask up to 3 quick questions, or you can skip straight to generating.</span>
                   <span className="font-mono">{idea.length}/2000</span>
