@@ -475,8 +475,9 @@ async function SkillDetailContent({ params }: SkillDetailPageProps) {
                 />
               </div>
 
-              {/* Primary: Copy Prompt (LEFT) | Secondary: Copy Command (RIGHT) */}
+              {/* Primary: Copy Prompt (LEFT) | Secondary dropdown: Copy Command (default) / Download .md (RIGHT) */}
               <SkillActions
+                slug={skill.slug}
                 title={skill.title}
                 prompt={installPrompt}
                 command={installCommand}
