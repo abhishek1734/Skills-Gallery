@@ -1215,7 +1215,7 @@ export function GalleryClient({
                           ? [
                               {
                                 id: "admin",
-                                label: "Review queue",
+                                label: "Admin dashboard",
                                 icon: (
                                   <ShieldCheck
                                     size={16}

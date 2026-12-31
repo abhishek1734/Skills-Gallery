@@ -16,6 +16,7 @@ import {
   PenLine,
   Search,
   Shield,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Wand2,
@@ -26,6 +27,7 @@ import {
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { SKILL_CATEGORIES, type SkillCategory } from "@/types/database";
+import { useAuth } from "@/components/AuthProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useSettings } from "@/components/SettingsProvider";
 import { AnimatedToggle } from "@/components/reactbits/AnimatedToggle";
@@ -174,6 +176,9 @@ function NavContent({
   onGoHome,
   onCloseMobile,
 }: SidebarProps & { onCloseMobile?: () => void }) {
+  const { profile } = useAuth();
+  const isAdmin = profile?.role === "admin";
+
   function pickCategory(category: SkillCategory | "All") {
     onSelectCategory(category);
     onCloseMobile?.();
@@ -318,6 +323,21 @@ function NavContent({
               <Info size={16} strokeWidth={1.75} aria-hidden="true" />
               <span>About</span>
             </Link>
+            {isAdmin && (
+              <Link
+                href="/admin"
+                onClick={() => onCloseMobile?.()}
+                aria-current={activePage === "admin" ? "page" : undefined}
+                className={`pressable flex w-full items-center gap-2.5 rounded-[12px] px-2.5 py-1.5 text-left text-[14px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  activePage === "admin"
+                    ? "bg-surface font-medium text-nav-active-fg"
+                    : "text-muted hover:bg-surface/80 hover:text-foreground"
+                }`}
+              >
+                <ShieldCheck size={16} strokeWidth={1.75} aria-hidden="true" />
+                <span>Admin dashboard</span>
+              </Link>
+            )}
             <SettingsMenu />
           </nav>
         </div>
@@ -416,6 +436,8 @@ function MobileMenuOverlay({
   onSelectCategory: (category: SkillCategory | "All") => void;
   onClose: () => void;
 }) {
+  const { profile } = useAuth();
+  const isAdmin = profile?.role === "admin";
   let rowIndex = 0;
 
   function pick(category: SkillCategory | "All") {
@@ -551,6 +573,23 @@ function MobileMenuOverlay({
               <span>Settings</span>
             </Link>
           </MobileMenuItem>
+
+          {isAdmin && (
+            <MobileMenuItem index={rowIndex++}>
+              <Link
+                href="/admin"
+                onClick={onClose}
+                className={`flex items-center gap-3 py-1 text-[17px] leading-snug tracking-[-0.01em] transition-colors ${
+                  activePage === "admin"
+                    ? "font-semibold text-foreground"
+                    : "font-normal text-muted hover:text-foreground"
+                }`}
+              >
+                <ShieldCheck size={18} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+                <span>Admin dashboard</span>
+              </Link>
+            </MobileMenuItem>
+          )}
         </div>
 
         {/* Company */}

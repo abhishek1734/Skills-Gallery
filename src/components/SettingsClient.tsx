@@ -987,10 +987,14 @@ export function SettingsClient() {
                 </p>
               )}
             </section>
-
-            {profile?.role === "admin" && <CreatorAboutSettingsCard />}
           </div>
         </div>
+
+        {profile?.role === "admin" && (
+          <div className="mt-6">
+            <CreatorAboutSettingsCard />
+          </div>
+        )}
       </div>
 
       <AvatarEditorModal
