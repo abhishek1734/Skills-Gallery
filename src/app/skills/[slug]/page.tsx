@@ -103,10 +103,12 @@ function DetailFallback() {
 
 const LEGACY_SLUG_REDIRECTS: Record<string, string> = {
   "remove-ai-slop-nwbnw": "remove-ai-slop",
+  "design-system-builder-qgco3": "design-system-architect",
 };
 
 const CANONICAL_SLUG_FALLBACKS: Record<string, string> = {
   "remove-ai-slop": "remove-ai-slop-nwbnw",
+  "design-system-architect": "design-system-builder-qgco3",
 };
 
 async function SkillDetailContent({ params }: SkillDetailPageProps) {
